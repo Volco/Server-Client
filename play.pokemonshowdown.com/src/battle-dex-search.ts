@@ -110,6 +110,21 @@ class DexSearch {
 		} else {
 			this.results = this.textSearch(query);
 		}
+		if (this.typedSearch?.searchType === 'pokemon' && this.typedSearch.format === 'sanctifieddoubles') {
+			// Other mods can index a species ID that Dawn renders as an alias (e.g. Tatsugiri-Mega).
+			const seen = new Set<string>();
+			const rows: SearchRow[] = [];
+			for (let row of this.results) {
+				if (row[0] === 'pokemon') {
+					const alias = BattleAliases[row[1]];
+					if (alias) row = ['pokemon', toID(alias)];
+					if (seen.has(row[1])) continue;
+					seen.add(row[1]);
+				}
+				rows.push(row);
+			}
+			this.results = rows;
+		}
 		return true;
 	}
 
@@ -962,6 +977,10 @@ abstract class BattleTypedSearch<T extends SearchType> {
 			return pokemon.num >= 0 ? String(pokemon.num) : pokemon.tier;
 		}
 		let table = window.BattleTeambuilderTable;
+		if (this.format === 'sanctifieddoubles') {
+			const tier = table?.gen9sanctified?.doublesPokemon?.[pokemon.id];
+			if (tier) return tier;
+		}
 		const gen = this.dex.gen;
 		const tableKey = this.formatType === 'doubles' ? `gen${gen}doubles` :
 			this.formatType === 'sanctified' ? 'gen9sanctified' :
@@ -1080,6 +1099,11 @@ class BattlePokemonSearch extends BattleTypedSearch<'pokemon'> {
 		const dex = this.dex;
 
 		let table = BattleTeambuilderTable;
+		if (format === 'sanctifieddoubles' && table.gen9sanctified?.doublesPokemon) {
+			const results: SearchRow[] = [['header', 'Sanctified Doubles']];
+			for (const id in table.gen9sanctified.doublesPokemon) results.push(['pokemon', toID(id)]);
+			return results;
+		}
 		if ((format.endsWith('cap') || format.endsWith('caplc')) && dex.gen < 9) {
 			table = table['gen' + dex.gen];
 		} else if (isVGCOrBS) {

@@ -641,6 +641,8 @@ process.stdout.write("Building `data/teambuilder-tables.js`... ");
 		}
 
 		const SanctifiedFormatsData = requireNoCache(dawnPath + 'dist/data/mods/gen9sanctified/formats-data.js').FormatsData;
+		const doublesPokemon = {};
+		const doublesRules = isSanctified && DawnDex.formats.getRuleTable(DawnDex.formats.get('gen9sanctifieddoubles'));
 		for (const id of SanctifiedPokemon) {
 			let species = null;
 			try {
@@ -652,6 +654,11 @@ process.stdout.write("Building `data/teambuilder-tables.js`... ");
 				continue;
 			}
 			if (!isSanctified) continue;
+			// Doubles uses National Dex availability and its own bans, not a singles tier cutoff.
+			if (!id.endsWith('gmax') && species.natDexTier !== 'Illegal' && species.natDexTier !== 'Unreleased' &&
+				!doublesRules.isBannedSpecies(species, sanctified.species.get(species.baseSpecies))) {
+				doublesPokemon[id] = species.natDexTier;
+			}
 			let tier = 'Illegal';
 			const entry = SanctifiedFormatsData[id];
 			if (entry && entry.natDexTier && typeof entry.natDexTier === "string") {
@@ -1011,6 +1018,7 @@ process.stdout.write("Building `data/teambuilder-tables.js`... ");
 			BattleTeambuilderTable['gen9sanctified'].learnsets = {};
 			BattleTeambuilderTable['gen9sanctified'].items = items;
 			BattleTeambuilderTable['gen9sanctified'].tiers = tiers;
+			BattleTeambuilderTable['gen9sanctified'].doublesPokemon = doublesPokemon;
 			BattleTeambuilderTable['gen9sanctified'].overrideTier = overrideTier;
 			BattleTeambuilderTable['gen9sanctified'].formatSlices = formatSlices;
 		} else if (isRebalanced) {

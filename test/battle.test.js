@@ -44,6 +44,41 @@ describe('Mega formes', () => {
 	});
 });
 
+describe('Sanctified Doubles Pokémon picker', () => {
+	it('uses the Doubles species pool for the list and legality badges', () => {
+		const table = {
+			gen9doubles: {tiers: ['gengar'], formatSlices: {DOU: 0, DUU: 1}},
+			gen9sanctified: {doublesPokemon: {gengar: 'OU', heatranmega: 'OU', lucariomegaz: 'Uber', tatsugiricurlymega: 'UU'}},
+		};
+		const context = {
+			Dex, toID, BattleTeambuilderTable: table, window: {BattleTeambuilderTable: table},
+			BattlePokedex: {gengar: {}, gengarmega: {}, heatranmega: {}, lucariomegaz: {}, tatsugiricurlymega: {}, tatsugirimega: {}},
+			BattleAliases: {tatsugirimega: 'Tatsugiri-Curly-Mega'},
+			BattleSearchIndex: [['tatsugiricurlymega', 'pokemon'], ['tatsugirimega', 'pokemon'], ['zacian', 'pokemon']],
+			BattleSearchIndexOffset: ['', '', ''],
+		};
+		const script = require.resolve('../play.pokemonshowdown.com/js/battle-dex-search.js');
+		require('vm').runInNewContext(require('fs').readFileSync(script, 'utf8'), context);
+		const search = new context.DexSearch('pokemon', 'gen9sanctifieddoubles');
+		search.find('');
+		const listed = search.results.filter(([type]) => type === 'pokemon').map(([, id]) => id);
+		for (const id of ['gengar', 'heatranmega', 'lucariomegaz']) {
+			assert.ok(listed.includes(id), id);
+			assert.equal(search.illegalLabel(id), null);
+		}
+		assert.equal(search.getTier({id: 'lucariomegaz'}), 'Uber');
+		assert.ok(!listed.includes('gengarmega'));
+		assert.equal(search.illegalLabel('gengarmega'), 'Illegal');
+		for (const query of ['tatsugiri', 'tatsugirim']) {
+			search.find(query);
+			assert.equal(search.results.filter(([type]) => type === 'pokemon').map(([, id]) => id).join(), 'tatsugiricurlymega');
+		}
+		search.setType('pokemon', 'gen9doublesou');
+		search.find('');
+		assert.equal(search.illegalLabel('heatranmega'), 'Illegal');
+	});
+});
+
 describe('Ability picker', () => {
 	it('labels the same ability differently when the team format changes', () => {
 		const context = {
