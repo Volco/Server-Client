@@ -314,6 +314,8 @@ class DexSearch {
 		let instafilter: [SearchType, ID, number] | null = null;
 		let instafilterSort = [0, 1, 2, 5, 4, 3, 6, 7, 8];
 		let illegal = this.typedSearch?.illegalReasons;
+		const teamTypes = searchType === 'pokemon' && /monotype|monothreat/.test(this.typedSearch!.format) ?
+			this.filters?.filter(([type]) => type === 'type') : null;
 
 		// We aren't actually looping through the entirety of the searchIndex
 		for (i = 0; i < BattleSearchIndex.length; i++) {
@@ -396,6 +398,7 @@ class DexSearch {
 
 			// some aliases are substrings
 			if (queryAlias === id && query !== id) continue;
+			if (teamTypes?.length && !this.typedSearch!.filter([type, id], teamTypes)) continue;
 
 			if (searchType && searchTypeIndex !== typeIndex) {
 				// This is a filter, set it as an instafilter candidate
@@ -451,7 +454,9 @@ class DexSearch {
 
 		if (instafilter && count < 20) {
 			// Result count is less than 20, so we can instafilter
-			bufs.push(this.instafilter(searchType, instafilter[0], instafilter[1]));
+			let matches = this.instafilter(searchType, instafilter[0], instafilter[1]);
+			if (teamTypes?.length) matches = matches.filter(row => this.typedSearch!.filter(row, teamTypes));
+			if (matches.length > 1) bufs.push(matches);
 		}
 
 		this.results = Array.prototype.concat.apply(topbuf, bufs);

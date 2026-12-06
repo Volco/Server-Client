@@ -1148,8 +1148,7 @@ class Item implements Effect {
 	readonly desc: string;
 	readonly shortDesc: string;
 
-	readonly megaStone: string;
-	readonly megaEvolves: string;
+	readonly megaStone?: Readonly<Record<string, string>>;
 	readonly zMove: string | true | null;
 	readonly zMoveType: TypeName | '';
 	readonly zMoveFrom: string;
@@ -1175,8 +1174,10 @@ class Item implements Effect {
 		this.desc = data.desc || data.shortDesc || '';
 		this.shortDesc = data.shortDesc || this.desc;
 
-		this.megaStone = data.megaStone || '';
-		this.megaEvolves = data.megaEvolves || '';
+		if (data.megaStone) {
+			// Older item tables store a single holder and target separately.
+			this.megaStone = typeof data.megaStone === 'string' ? {[data.megaEvolves]: data.megaStone} : data.megaStone;
+		}
 		this.zMove = data.zMove || null;
 		this.zMoveType = data.zMoveType || '';
 		this.zMoveFrom = data.zMoveFrom || '';

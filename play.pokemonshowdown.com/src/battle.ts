@@ -2436,8 +2436,10 @@ export class Battle {
 			}
 			let species = this.dex.species.get(newSpeciesForme);
 			if (nextArgs) {
-				if (nextArgs[0] === '-mega') {
-					species = this.dex.species.get(this.dex.items.get(nextArgs[3]).megaStone);
+				if (nextArgs[0] === '-mega' && !species.isMega && nextArgs[3]) {
+					// Mix and Mega can keep the holder's forme and take the ability of the stone's first target.
+					const targets = this.dex.items.get(nextArgs[3]).megaStone;
+					if (targets) species = this.dex.species.get(Object.values<string>(targets)[0]);
 				} else if (nextArgs[0] === '-primal' && nextArgs.length > 2) {
 					if (nextArgs[2] === 'Red Orb') species = this.dex.species.get('Groudon-Primal');
 					if (nextArgs[2] === 'Blue Orb') species = this.dex.species.get('Kyogre-Primal');

@@ -2334,6 +2334,11 @@ class BattleStatGuesser {
 		this.supportsAVs = !this.supportsEVs && this.formatid.endsWith('norestrictions');
 	}
 	guess(set: PokemonSet) {
+		if (set?.item) {
+			const stone = this.dex.items.get(set.item).megaStone;
+			const mega = stone?.[this.dex.species.get(set.species || set.name!).name];
+			if (mega) set = {...set, species: mega};
+		}
 		let role = this.guessRole(set);
 		let comboEVs = this.guessEVs(set, role);
 		let evs = {hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0};
@@ -2370,11 +2375,9 @@ class BattleStatGuesser {
 		};
 		let hasMove: {[moveid: string]: 1} = {};
 		let itemid = toID(set.item);
-		let item = this.dex.items.get(itemid);
 		let abilityid = toID(set.ability);
 
 		let species = this.dex.species.get(set.species || set.name!);
-		if (item.megaEvolves === species.name) species = this.dex.species.get(item.megaStone);
 		if (!species.exists) return '?';
 		let stats = species.baseStats;
 

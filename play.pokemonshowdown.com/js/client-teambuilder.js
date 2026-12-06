@@ -1536,7 +1536,7 @@
 					var set = this.curSetList[i];
 					var species = dex.species.get(set.species);
 					if (species.isMega) {
-						species = dex.species.get(species.baseSpecies);
+						species = dex.species.get(typeof species.battleOnly === 'string' ? species.battleOnly : species.baseSpecies);
 					}
 					if (!species.exists) continue;
 					if (!formatid.includes('monothreat')) {
@@ -1551,8 +1551,9 @@
 					}
 					if (this.curTeam.gen >= 6) {
 						var item = dex.items.get(set.item);
-						if (item.megaStone && species.baseSpecies === item.megaEvolves) {
-							species = dex.species.get(item.megaStone);
+						var mega = item.megaStone && item.megaStone[species.name];
+						if (mega) {
+							species = dex.species.get(mega);
 							typeTable = typeTable.filter(function (type) {
 								return species.types.includes(type);
 							});

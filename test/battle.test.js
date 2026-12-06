@@ -79,6 +79,69 @@ describe('Mega Stone picker', () => {
 	});
 });
 
+describe('Held Mega Stones', () => {
+	let pokedex, items, moves;
+	beforeEach(() => {
+		[pokedex, items, moves] = [window.BattlePokedex, window.BattleItems, window.BattleMovedex];
+		window.BattlePokedex = {...require('../data/pokedex').BattlePokedex, garchompmegaz: {
+			name: 'Garchomp-Mega-Z', baseSpecies: 'Garchomp', forme: 'Mega-Z', types: ['Dragon'], abilities: {0: 'Levitate'},
+		}};
+		window.BattleItems = {...require('../data/items').BattleItems,
+			garchompitez: {name: 'Garchompite Z', megaStone: {Garchomp: 'Garchomp-Mega-Z'}},
+			diancite: {name: 'Diancite', megaStone: {Diancie: 'Diancie-Mega'}},
+		};
+		window.BattleMovedex = {...require('../data/moves').BattleMovedex};
+	});
+	afterEach(() => {
+		[window.BattlePokedex, window.BattleItems, window.BattleMovedex] = [pokedex, items, moves];
+	});
+
+	it('tracks the Mega ability from the battle log', () => {
+		for (const [forme, stone, ability] of [
+			['Garchomp-Mega-Z', 'Garchompite Z', 'Levitate'],
+			['Garchomp', 'Pinsirite', 'Aerilate'], // Mix and Mega, using an older item table
+		]) {
+			const battle = new Battle({debug: true, log: [
+				'|gen|9', '|start', '|switch|p1a: Garchomp|Garchomp, M|100/100',
+				`|detailschange|p1a: Garchomp|${forme}, M`, `|-mega|p1a: Garchomp|Garchomp|${stone}`,
+			]});
+			assert.equal(battle.p1.active[0].ability, ability);
+		}
+	});
+
+	it('suggests the same EVs for Diancite as for Mega Diancie without changing the set', () => {
+		require('../play.pokemonshowdown.com/js/battle-tooltips.js');
+		const guesser = new BattleStatGuesser('gen9sanctifiedou');
+		const set = Object.freeze({species: 'Diancie', item: 'Diancite', moves: ['Moonblast', 'Earth Power', 'Power Gem', 'Psychic']});
+		const expected = guesser.guess({...set, species: 'Diancie-Mega'});
+		assert.equal(expected.evs.spe, 252);
+		assert.deepEqual(guesser.guess(set).evs, expected.evs);
+		assert.equal(guesser.guess({...set, item: 'Garchompite Z'}).evs.spe, 0);
+	});
+
+	it('filters the next Monotype teammate by the type retained after Mega Evolution', () => {
+		const ui = {extend: view => view};
+		const context = {Dex, toID, Room: ui, Popup: ui, jQuery: {}, BattleAliases: {}, ...require('../data/search-index')};
+		context.window = context;
+		for (const name of ['battle-dex-search', 'client-teambuilder']) {
+			const script = require.resolve(`../play.pokemonshowdown.com/js/${name}.js`);
+			require('vm').runInNewContext(require('fs').readFileSync(script, 'utf8'), context);
+		}
+		const format = 'gen9sanctifiedmonotype';
+		const engine = new context.DexSearch('pokemon', format);
+		const room = Object.assign(Object.create(context.TeambuilderRoom), {
+			curTeam: {format, gen: 9, dex: Dex}, curSetList: [{species: 'Garchomp', item: 'Garchompite Z'}],
+			update() {}, $: () => ({select() {}}), search: {engine, find() {}},
+		});
+		room.addPokemon();
+		assert.equal(engine.filters?.[0].join(':'), 'type:Dragon');
+		engine.find('hippowdon');
+		assert.ok(!engine.results.some(([type, id]) => type === 'pokemon' && id === 'hippowdon'));
+		engine.find('haxorus');
+		assert.ok(engine.results.some(([type, id]) => type === 'pokemon' && id === 'haxorus'));
+	});
+});
+
 describe('Battle', () => {
 
 	it('should process a bunch of messages properly', () => {
