@@ -642,7 +642,9 @@ process.stdout.write("Building `data/teambuilder-tables.js`... ");
 
 		const SanctifiedFormatsData = requireNoCache(dawnPath + 'dist/data/mods/gen9sanctified/formats-data.js').FormatsData;
 		const doublesPokemon = {};
+		const monotypePokemon = {};
 		const doublesRules = isSanctified && DawnDex.formats.getRuleTable(DawnDex.formats.get('gen9sanctifieddoubles'));
+		const monotypeRules = isSanctified && DawnDex.formats.getRuleTable(DawnDex.formats.get('gen9sanctifiedmonotype'));
 		for (const id of SanctifiedPokemon) {
 			let species = null;
 			try {
@@ -654,10 +656,11 @@ process.stdout.write("Building `data/teambuilder-tables.js`... ");
 				continue;
 			}
 			if (!isSanctified) continue;
-			// Doubles uses National Dex availability and its own bans, not a singles tier cutoff.
-			if (!id.endsWith('gmax') && species.natDexTier !== 'Illegal' && species.natDexTier !== 'Unreleased' &&
-				!doublesRules.isBannedSpecies(species, sanctified.species.get(species.baseSpecies))) {
-				doublesPokemon[id] = species.natDexTier;
+			// Doubles and Monotype use National Dex availability and their own species bans.
+			if (!id.endsWith('gmax') && species.natDexTier !== 'Illegal' && species.natDexTier !== 'Unreleased') {
+				const base = sanctified.species.get(species.baseSpecies);
+				if (!doublesRules.isBannedSpecies(species, base)) doublesPokemon[id] = species.natDexTier;
+				if (!monotypeRules.isBannedSpecies(species, base)) monotypePokemon[id] = species.natDexTier;
 			}
 			let tier = 'Illegal';
 			const entry = SanctifiedFormatsData[id];
@@ -1019,6 +1022,7 @@ process.stdout.write("Building `data/teambuilder-tables.js`... ");
 			BattleTeambuilderTable['gen9sanctified'].items = items;
 			BattleTeambuilderTable['gen9sanctified'].tiers = tiers;
 			BattleTeambuilderTable['gen9sanctified'].doublesPokemon = doublesPokemon;
+			BattleTeambuilderTable['gen9sanctified'].monotypePokemon = monotypePokemon;
 			BattleTeambuilderTable['gen9sanctified'].overrideTier = overrideTier;
 			BattleTeambuilderTable['gen9sanctified'].formatSlices = formatSlices;
 		} else if (isRebalanced) {

@@ -44,38 +44,78 @@ describe('Mega formes', () => {
 	});
 });
 
-describe('Sanctified Doubles Pokémon picker', () => {
-	it('uses the Doubles species pool for the list and legality badges', () => {
+describe('Sanctified Pokémon picker', () => {
+	function makeSearch(format) {
 		const table = {
 			gen9doubles: {tiers: ['gengar'], formatSlices: {DOU: 0, DUU: 1}},
-			gen9sanctified: {doublesPokemon: {gengar: 'OU', heatranmega: 'OU', lucariomegaz: 'Uber', tatsugiricurlymega: 'UU'}},
+			gen9sanctified: {
+				tiers: ['gengarmega', 'lucariomega', 'lucariomegaz', 'gengar', 'tatsugiricurlymega'],
+				formatSlices: {AG: 0, Uber: 0, OU: 3, UU: 4},
+				doublesPokemon: {gengar: 'OU', heatranmega: 'OU', lucariomega: 'Uber', lucariomegaz: 'Uber', tatsugiricurlymega: 'UU'},
+				monotypePokemon: {gengar: 'OU', lucariomegaz: 'Uber', tatsugiricurlymega: 'UU'},
+			},
 		};
 		const context = {
 			Dex, toID, BattleTeambuilderTable: table, window: {BattleTeambuilderTable: table},
-			BattlePokedex: {gengar: {}, gengarmega: {}, heatranmega: {}, lucariomegaz: {}, tatsugiricurlymega: {}, tatsugirimega: {}},
+			BattlePokedex: {gengar: {}, gengarmega: {}, heatranmega: {}, lucariomega: {}, lucariomegaz: {}, tatsugiricurlymega: {}, tatsugirimega: {}},
 			BattleAliases: {tatsugirimega: 'Tatsugiri-Curly-Mega'},
 			BattleSearchIndex: [['tatsugiricurlymega', 'pokemon'], ['tatsugirimega', 'pokemon'], ['zacian', 'pokemon']],
 			BattleSearchIndexOffset: ['', '', ''],
 		};
 		const script = require.resolve('../play.pokemonshowdown.com/js/battle-dex-search.js');
 		require('vm').runInNewContext(require('fs').readFileSync(script, 'utf8'), context);
-		const search = new context.DexSearch('pokemon', 'gen9sanctifieddoubles');
+		return new context.DexSearch('pokemon', format);
+	}
+
+	it('uses the Doubles species pool for the list and legality badges', () => {
+		const search = makeSearch('gen9sanctifieddoubles');
 		search.find('');
 		const listed = search.results.filter(([type]) => type === 'pokemon').map(([, id]) => id);
-		for (const id of ['gengar', 'heatranmega', 'lucariomegaz']) {
+		for (const id of ['gengar', 'heatranmega', 'lucariomega', 'lucariomegaz']) {
 			assert.ok(listed.includes(id), id);
 			assert.equal(search.illegalLabel(id), null);
 		}
 		assert.equal(search.getTier({id: 'lucariomegaz'}), 'Uber');
 		assert.ok(!listed.includes('gengarmega'));
 		assert.equal(search.illegalLabel('gengarmega'), 'Illegal');
-		for (const query of ['tatsugiri', 'tatsugirim']) {
-			search.find(query);
-			assert.equal(search.results.filter(([type]) => type === 'pokemon').map(([, id]) => id).join(), 'tatsugiricurlymega');
-		}
 		search.setType('pokemon', 'gen9doublesou');
 		search.find('');
 		assert.equal(search.illegalLabel('heatranmega'), 'Illegal');
+	});
+
+	it('distinguishes Monotype form bans from tiers and Doubles bans', () => {
+		const search = makeSearch('gen9sanctifiedmonotype');
+		search.find('');
+		for (const id of ['gengarmega', 'lucariomega']) {
+			assert.equal(search.illegalLabel(id), 'Illegal', id);
+			assert.ok(!search.results.some(([type, value]) => type === 'pokemon' && value === id));
+		}
+		for (const id of ['gengar', 'lucariomegaz']) {
+			assert.equal(search.illegalLabel(id), null, id);
+			assert.ok(search.results.some(([type, value]) => type === 'pokemon' && value === id));
+		}
+	});
+
+	it('returns one canonical Mega Tatsugiri for both broad and alias-only searches', () => {
+		for (const format of ['ou', 'uu', 'ubers', 'ag', 'monotype', 'doubles']) {
+			const search = makeSearch('gen9sanctified' + format);
+			search.find('');
+			for (const query of ['tatsugiri', 'tatsugirim']) {
+				search.find(query);
+				assert.equal(search.results.filter(([type]) => type === 'pokemon').map(([, id]) => id).join(), 'tatsugiricurlymega', format);
+			}
+		}
+	});
+
+	it('renders the Mega ability from the selected format', () => {
+		const dex = Object.assign(Object.create(Dex), {getPokemonIcon: () => '', getTypeIcon: () => ''});
+		const context = {Dex: dex, toID, window: {}, jQuery: {}, BattleLog: {escapeHTML: text => text}};
+		const script = require.resolve('../play.pokemonshowdown.com/js/search.js');
+		require('vm').runInNewContext(require('fs').readFileSync(script, 'utf8'), context);
+		const picker = Object.create(context.window.BattleSearch.prototype);
+		const mega = new Species('garchompmega', 'Garchomp-Mega', {abilities: {0: 'Tough Claws'}, forme: 'Mega'});
+		picker.engine = {dex: {gen: 9, species: new Map([[mega.id, mega]])}, getTier: () => 'Uber'};
+		assert.match(picker.renderRow(mega.id, 'pokemon'), /Tough Claws/);
 	});
 });
 

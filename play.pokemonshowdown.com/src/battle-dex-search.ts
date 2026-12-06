@@ -110,7 +110,7 @@ class DexSearch {
 		} else {
 			this.results = this.textSearch(query);
 		}
-		if (this.typedSearch?.searchType === 'pokemon' && this.typedSearch.format === 'sanctifieddoubles') {
+		if (this.typedSearch?.searchType === 'pokemon' && this.typedSearch.format.startsWith('sanctified')) {
 			// Other mods can index a species ID that Dawn renders as an alias (e.g. Tatsugiri-Mega).
 			const seen = new Set<string>();
 			const rows: SearchRow[] = [];
@@ -972,15 +972,18 @@ abstract class BattleTypedSearch<T extends SearchType> {
 		}
 		return false;
 	}
+	getSanctifiedSpeciesPool(): {[id: string]: string} | undefined {
+		const table = window.BattleTeambuilderTable?.gen9sanctified;
+		if (this.format === 'sanctifieddoubles') return table?.doublesPokemon;
+		if (this.format === 'sanctifiedmonotype') return table?.monotypePokemon;
+	}
 	getTier(pokemon: Species) {
 		if (this.formatType === 'metronome') {
 			return pokemon.num >= 0 ? String(pokemon.num) : pokemon.tier;
 		}
 		let table = window.BattleTeambuilderTable;
-		if (this.format === 'sanctifieddoubles') {
-			const tier = table?.gen9sanctified?.doublesPokemon?.[pokemon.id];
-			if (tier) return tier;
-		}
+		const tier = this.getSanctifiedSpeciesPool()?.[pokemon.id];
+		if (tier) return tier;
 		const gen = this.dex.gen;
 		const tableKey = this.formatType === 'doubles' ? `gen${gen}doubles` :
 			this.formatType === 'sanctified' ? 'gen9sanctified' :
@@ -1099,9 +1102,10 @@ class BattlePokemonSearch extends BattleTypedSearch<'pokemon'> {
 		const dex = this.dex;
 
 		let table = BattleTeambuilderTable;
-		if (format === 'sanctifieddoubles' && table.gen9sanctified?.doublesPokemon) {
-			const results: SearchRow[] = [['header', 'Sanctified Doubles']];
-			for (const id in table.gen9sanctified.doublesPokemon) results.push(['pokemon', toID(id)]);
+		const pool = this.getSanctifiedSpeciesPool();
+		if (pool) {
+			const results: SearchRow[] = [['header', format === 'sanctifieddoubles' ? 'Sanctified Doubles' : 'Sanctified Monotype']];
+			for (const id in pool) results.push(['pokemon', toID(id)]);
 			return results;
 		}
 		if ((format.endsWith('cap') || format.endsWith('caplc')) && dex.gen < 9) {
