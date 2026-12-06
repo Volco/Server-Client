@@ -3499,10 +3499,14 @@
 			if (set.dynamaxLevel) delete set.dynamaxLevel;
 			if (set.gigantamax) delete set.gigantamax;
 			if (set.teraType) delete set.teraType;
-			if (!(this.curTeam.format.includes('hackmons') || this.curTeam.format.endsWith('bh')) && species.requiredItems.length === 1) {
+			var isHackmons = this.curTeam.format.includes('hackmons') || this.curTeam.format.endsWith('bh');
+			if (!isHackmons && species.requiredItems.length === 1) {
 				set.item = species.requiredItems[0];
 			} else {
 				set.item = '';
+			}
+			if (!isHackmons && species.isMega && typeof species.battleOnly === 'string') {
+				species = this.curTeam.dex.species.get(species.battleOnly);
 			}
 			set.ability = species.abilities['0'];
 

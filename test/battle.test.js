@@ -9,6 +9,17 @@ require('../play.pokemonshowdown.com/js/battle-scene-stub.js');
 require('../play.pokemonshowdown.com/js/battle-text-parser.js');
 require('../play.pokemonshowdown.com/js/battle.js');
 
+describe('Mega formes', () => {
+	it('recognizes Mega-Z and preserves the starting forme for gendered Megas', () => {
+		const chomp = new Species('garchompmegaz', 'Garchomp-Mega-Z', {baseSpecies: 'Garchomp', forme: 'Mega-Z', gen: 9});
+		assert.equal(chomp.isMega, true);
+		assert.equal(chomp.battleOnly, 'Garchomp');
+		const cat = new Species('meowsticfmega', 'Meowstic-F-Mega', {baseSpecies: 'Meowstic', forme: 'F-Mega', battleOnly: 'Meowstic-F'});
+		assert.equal(cat.isMega, true);
+		assert.equal(cat.battleOnly, 'Meowstic-F');
+	});
+});
+
 describe('Battle', () => {
 
 	it('should process a bunch of messages properly', () => {

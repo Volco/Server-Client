@@ -1170,8 +1170,9 @@ process.stdout.write("Building `data/teambuilder-tables.js`... ");
 		const badItems = [['header', "Useless items"]];
 		const unreleasedItems = [];
 		if (genNum === 6) unreleasedItems.push(['header', "Unreleased"]);
+		const itemDex = isSanctified ? DawnDex.mod('gen9sanctified') : Dex.mod(gen);
 		for (const id of itemList) {
-			const item = Dex.mod(gen).items.get(id);
+			const item = itemDex.items.get(id);
 			if (item.gen > genNum) {
 				continue;
 			}
