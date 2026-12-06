@@ -3,6 +3,17 @@
 	// this is a useful global
 	var teams;
 
+	function isNationalDex(format) {
+		return !!Dex.getSanctumRules(format) || (!format.startsWith('gen9rebalanced') && !format.includes('35pokes') &&
+			(format.includes('nationaldex') || format.includes('natdex')));
+	}
+	function getSetTera(team, set, species) {
+		if (team.gen !== 9) return null;
+		var rules = Dex.getSanctumRules(team.format);
+		if (rules) return rules.tera ? Dex.getSanctumTera(set, rules.hackmons) : null;
+		return {type: species.forceTeraType || set.teraType || species.types[0], fixed: species.forceTeraType, defaultType: species.types[0]};
+	}
+
 	exports.TeambuilderRoom = exports.Room.extend({
 		type: 'teambuilder',
 		title: 'Teambuilder',
@@ -30,7 +41,7 @@
 				if (this.curTeam.format.includes('bdsp')) {
 					this.curTeam.dex = Dex.mod('gen8bdsp');
 				}
-				if (this.curTeam.format.includes('sanctified')) {
+				if (Dex.getSanctumRules(this.curTeam.format) || this.curTeam.format.includes('sanctified')) {
 					this.curTeam.dex = Dex.mod('gen9sanctified');
 				}
 				if (this.curTeam.format.startsWith('gen9gpt')) {
@@ -207,7 +218,7 @@
 			app.loadTeam(this.curTeam, function (team) {
 				window.builderTeam = team;
 				teambuilder.loadingTeam = false;
-				teambuilder.curSetList = Storage.unpackTeam(team.team);
+				teambuilder.curSetList = Storage.unpackTeam(team.team, team.format);
 				Storage.activeSetList = teambuilder.curSetList;
 				teambuilder.curTeam.team = Storage.packTeam(teambuilder.curSetList);
 				teambuilder.updateTeamView();
@@ -767,7 +778,7 @@
 			if (this.curTeam.format.includes('bdsp')) {
 				this.curTeam.dex = Dex.mod('gen8bdsp');
 			}
-			if (this.curTeam.format.includes('sanctified')) {
+			if (Dex.getSanctumRules(this.curTeam.format) || this.curTeam.format.includes('sanctified')) {
 				this.curTeam.dex = Dex.mod('gen9sanctified');
 			}
 			if (this.curTeam.format.startsWith('gen9gpt')) {
@@ -803,7 +814,7 @@
 			// if (this.curTeam.format.includes('fields')) {
 			// 	this.curTeam.dex = Dex.mod('omnifield');
 			// }
-			Storage.activeSetList = this.curSetList = Storage.unpackTeam(this.curTeam.team);
+			Storage.activeSetList = this.curSetList = Storage.unpackTeam(this.curTeam.team, this.curTeam.format);
 			this.curTeamIndex = i;
 			this.update();
 		},
@@ -948,7 +959,7 @@
 			buf.push(this.curTeam.name);
 			buf.push(this.curTeam.format);
 			buf.push(this.$('input[name=teamprivacy]').get(0).checked ? 1 : 0);
-			var team = Storage.exportTeam(this.curSetList, this.curTeam.gen, false);
+			var team = Storage.exportTeam(this.curSetList, this.curTeam.gen, false, this.curTeam.format);
 			if (!team) return app.addPopupMessage("Add a Pokémon to your team before uploading it!");
 			buf.push(team);
 			app.send(cmd + " " + buf.join(', '));
@@ -958,7 +969,7 @@
 			$('label[name=editMessage]').hide();
 		},
 		pokepasteExport: function (type) {
-			var team = Storage.exportTeam(this.curSetList, this.curTeam.gen, type === 'openteamsheet');
+			var team = Storage.exportTeam(this.curSetList, this.curTeam.gen, type === 'openteamsheet', this.curTeam.format);
 			if (!team) return app.addPopupMessage("Add a Pokémon to your team before uploading it!");
 			document.getElementById("pasteData").value = team;
 			document.getElementById("pasteTitle").value = this.curTeam.name;
@@ -999,7 +1010,7 @@
 				// Chrome is dumb and doesn't support data URLs in HTTPS
 				urlprefix = "https://" + Config.routes.client + "/action.php?act=dlteam&team=";
 			}
-			var contents = Storage.exportTeam(team.team, team.gen).replace(/\n/g, '\r\n');
+			var contents = Storage.exportTeam(team.team, team.gen, false, team.format).replace(/\n/g, '\r\n');
 			var downloadurl = "text/plain:" + filename + ":" + urlprefix + encodeURIComponent(window.btoa(unescape(encodeURIComponent(contents))));
 			console.log(downloadurl);
 			dataTransfer.setData("DownloadURL", downloadurl);
@@ -1195,14 +1206,6 @@
 				var reader = new FileReader();
 				var self = this;
 				reader.onload = function (e) {
-					var team;
-					try {
-						team = Storage.packTeam(Storage.importTeam(e.target.result));
-					} catch (err) {
-						app.addPopupMessage("Your file is not a valid team.");
-						self.updateTeamList();
-						return;
-					}
 					var name = file.name;
 					if (name.slice(name.length - 4).toLowerCase() === '.txt') {
 						name = name.substr(0, name.length - 4);
@@ -1218,6 +1221,14 @@
 							capacity = 24;
 						}
 						name = $.trim(name.substr(bracketIndex + 1));
+					}
+					var team;
+					try {
+						team = Storage.packTeam(Storage.importTeam(e.target.result, false, format));
+					} catch (err) {
+						app.addPopupMessage("Your file is not a valid team.");
+						self.updateTeamList();
+						return;
 					}
 					Storage.teams.push({
 						name: name,
@@ -1245,7 +1256,7 @@
 			var buf = '';
 			if (this.exportMode) {
 				buf = '<div class="pad"><button name="back" class="button"><i class="fa fa-chevron-left"></i> List</button> <input class="textbox teamnameedit" type="text" class="teamnameedit" size="30" value="' + BattleLog.escapeHTML(this.curTeam.name) + '" /> <button name="saveImport" class="button"><i class="fa fa-upload"></i> Import/Export</button> <button name="saveImport" class="savebutton button"><i class="fa fa-floppy-o"></i> Save</button></div>';
-				buf += '<div class="teamedit"><textarea class="textbox" rows="17">' + BattleLog.escapeHTML(Storage.exportTeam(this.curSetList, this.curTeam.gen)) + '</textarea></div>';
+				buf += '<div class="teamedit"><textarea class="textbox" rows="17">' + BattleLog.escapeHTML(Storage.exportTeam(this.curSetList, this.curTeam.gen, false, this.curTeam.format)) + '</textarea></div>';
 			} else {
 				buf = '<div class="pad"><button name="back" class="button"><i class="fa fa-chevron-left"></i> List</button> ';
 				buf += '<input class="textbox teamnameedit" type="text" class="teamnameedit" size="30" value="' + BattleLog.escapeHTML(this.curTeam.name) + '" /> ';
@@ -1314,9 +1325,7 @@
 			var species = this.curTeam.dex.species.get(set.species);
 			var isLetsGo = this.curTeam.format.includes('letsgo');
 			var isBDSP = this.curTeam.format.includes('bdsp');
-			var isRebalanced = this.curTeam.format.startsWith('gen9rebalanced');
-			var is35Pokes = this.curTeam.format.includes('35pokes');
-			var isNatDex = !isRebalanced && !is35Pokes && (this.curTeam.format.includes('nationaldex') || this.curTeam.format.includes('natdex'));
+			var isNatDex = isNationalDex(this.curTeam.format);
 			var buf = '<li value="' + i + '">';
 			if (!set.species) {
 				if (this.deletedSet) {
@@ -1331,7 +1340,7 @@
 			buf += '<div class="setchart-nickname">';
 			buf += '<label>Nickname</label><input type="text" name="nickname" class="textbox" value="' + BattleLog.escapeHTML(set.name || '') + '" placeholder="' + BattleLog.escapeHTML(species.baseSpecies) + '" />';
 			buf += '</div>';
-			buf += '<div class="setchart" style="' + Dex.getTeambuilderSprite(set, this.curTeam.gen) + ';">';
+			buf += '<div class="setchart" style="' + Dex.getTeambuilderSprite(set, this.curTeam.gen, this.curTeam.format) + ';">';
 
 			// icon
 			buf += '<div class="setcol setcol-icon">';
@@ -1360,7 +1369,7 @@
 					buf += '<span class="detailcell"><label>Happiness</label>' + (typeof set.happiness === 'number' ? set.happiness : 255) + '</span>';
 				}
 				buf += '<span class="detailcell"><label>Shiny</label>' + (set.shiny ? 'Yes' : 'No') + '</span>';
-				if (!isLetsGo && this.curTeam.gen < 9) {
+				if (!isLetsGo && (this.curTeam.gen < 9 || Dex.getSanctumRules(this.curTeam.format))) {
 					if (this.curTeam.gen === 8 && !isNatDex) {
 						if (isBDSP && species.baseSpecies === "Unown") {
 							buf += '<span class="detailcell"><label>HP Type</label>' + (set.hpType || 'Dark') + '</span>';
@@ -1378,8 +1387,9 @@
 						buf += '<span class="detailcell"><label>Gmax</label>' + (set.gigantamax || species.forme === 'Gmax' ? 'Yes' : 'No') + '</span>';
 					}
 				}
-				if (this.curTeam.gen === 9) {
-					buf += '<span class="detailcell"><label>Tera Type</label>' + (species.forceTeraType || set.teraType || species.types[0]) + '</span>';
+				var tera = getSetTera(this.curTeam, set, species);
+				if (tera) {
+					buf += '<span class="detailcell"><label>Tera Type</label>' + tera.type + '</span>';
 				}
 			}
 			buf += '</button></div></div>';
@@ -1473,9 +1483,9 @@
 								self.$('.teamnameedit').val(title).change();
 							}
 
-							Storage.activeSetList = self.curSetList = Storage.importTeam(data.paste);
+							Storage.activeSetList = self.curSetList = Storage.importTeam(data.paste, false, self.curTeam.format);
 						} else {
-							Storage.activeSetList = self.curSetList = Storage.importTeam(data);
+							Storage.activeSetList = self.curSetList = Storage.importTeam(data, false, self.curTeam.format);
 						}
 						self.$('.teamedit textarea, .teamedit .savebutton').attr('disabled', null);
 						self.back();
@@ -1486,7 +1496,7 @@
 					}
 				});
 			} else {
-				Storage.activeSetList = this.curSetList = Storage.importTeam(text);
+				Storage.activeSetList = this.curSetList = Storage.importTeam(text, false, this.curTeam.format);
 				this.back();
 			}
 		},
@@ -1529,13 +1539,16 @@
 			if (formatid.includes('monotype') || formatid.includes('monothreat')) {
 				var typeTable = [];
 				var dex = this.curTeam.dex;
+				var sanctum = Dex.getSanctumRules(formatid);
 				if (formatid.includes('monothreat')) {
 					typeTable = [dex.types.get(formatid.slice(14)).name || 'Normal'];
 				}
 				for (var i = 0; i < this.curSetList.length; i++) {
 					var set = this.curSetList[i];
 					var species = dex.species.get(set.species);
-					if (species.isMega) {
+					if (sanctum) {
+						species = Dex.getSanctumStartingSpecies(species, set);
+					} else if (species.isMega) {
 						species = dex.species.get(typeof species.battleOnly === 'string' ? species.battleOnly : species.baseSpecies);
 					}
 					if (!species.exists) continue;
@@ -1552,6 +1565,7 @@
 					if (this.curTeam.gen >= 6) {
 						var item = dex.items.get(set.item);
 						var mega = item.megaStone && item.megaStone[species.name];
+						if (sanctum && item.id === 'ultranecroziumz' && species.baseSpecies === 'Necrozma') mega = 'Necrozma-Ultra';
 						if (mega) {
 							species = dex.species.get(mega);
 							typeTable = typeTable.filter(function (type) {
@@ -1561,8 +1575,8 @@
 						}
 					}
 				}
-				if (typeTable.length === 1) {
-					this.search.engine.addFilter(['type', typeTable[0]]);
+				if (typeTable.length === 1 || (sanctum && typeTable.length > 1)) {
+					this.search.engine.addFilter(['type', typeTable.join('|')]);
 					this.search.filters = this.search.engine.filters;
 					this.search.find('');
 				}
@@ -1645,7 +1659,7 @@
 			if (this.curTeam.format.includes('bdsp')) {
 				this.curTeam.dex = Dex.mod('gen8bdsp');
 			}
-			if (this.curTeam.format.includes('sanctified')) {
+			if (Dex.getSanctumRules(this.curTeam.format) || this.curTeam.format.includes('sanctified')) {
 				this.curTeam.dex = Dex.mod('gen9sanctified');
 			}
 			if (this.curTeam.format.startsWith('gen9gpt')) {
@@ -1837,7 +1851,7 @@
 			this.$('.teambuilder-pokemon-import')
 				.show()
 				.find('textarea')
-				.val(Storage.exportTeam([this.curSet], this.curTeam.gen).trim())
+				.val(Storage.exportTeam([this.curSet], this.curTeam.gen, false, this.curTeam.format).trim())
 				.focus()
 				.select();
 
@@ -1895,7 +1909,7 @@
 			var smogonSet = formatSets['dex'][species][setName] || formatSets['stats'][species][setName];
 			var curSet = $.extend({}, this.curSet, smogonSet);
 
-			var text = Storage.exportTeam([curSet], this.curTeam.gen);
+			var text = Storage.exportTeam([curSet], this.curTeam.gen, false, this.curTeam.format);
 			this.$('.teambuilder-pokemon-import .pokemonedit').val(text);
 		},
 		closePokemonImport: function (force) {
@@ -1911,7 +1925,7 @@
 		},
 		savePokemonImport: function (i) {
 			i = +(this.$('li').attr('value'));
-			var curSet = Storage.importTeam(this.$('.pokemonedit').val())[0];
+			var curSet = Storage.importTeam(this.$('.pokemonedit').val(), false, this.curTeam.format)[0];
 			if (curSet) {
 				this.curSet = curSet;
 				this.curSetList[i] = curSet;
@@ -1922,6 +1936,7 @@
 			i = +($(button).closest('li').attr('value'));
 			app.addPopup(MoveSetPopup, {
 				i: i,
+				format: this.curTeam.format,
 				team: this.curSetList
 			});
 		},
@@ -2021,7 +2036,7 @@
 			}
 			for (var i = start; i < end; i++) {
 				var set = this.curSetList[i];
-				var pokemonicon = '<span class="picon pokemonicon-' + i + '" style="' + Dex.getPokemonIcon(set) + '"></span>';
+				var pokemonicon = '<span class="picon pokemonicon-' + i + '" style="' + Dex.getPokemonIcon(set, false, this.curTeam.format) + '"></span>';
 				if (!set.species) {
 					buf += '<button disabled class="addpokemon" aria-label="Add Pok&eacute;mon"><i class="fa fa-plus"></i></button> ';
 					isAdd = true;
@@ -2040,9 +2055,9 @@
 			var set = this.curSet;
 			if (!set) return;
 
-			this.$('.setchart').attr('style', Dex.getTeambuilderSprite(set, this.curTeam.gen));
+			this.$('.setchart').attr('style', Dex.getTeambuilderSprite(set, this.curTeam.gen, this.curTeam.format));
 
-			this.$('.pokemonicon-' + this.curSetLoc).css('background', Dex.getPokemonIcon(set).substr(11));
+			this.$('.pokemonicon-' + this.curSetLoc).css('background', Dex.getPokemonIcon(set, false, this.curTeam.format).substr(11));
 
 			var item = this.curTeam.dex.items.get(set.item);
 			if (item.id) {
@@ -2797,14 +2812,13 @@
 		updateDetailsForm: function () {
 			var buf = '';
 			var set = this.curSet;
+			if (!set) return;
 			var isLetsGo = this.curTeam.format.includes('letsgo');
 			var isBDSP = this.curTeam.format.includes('bdsp');
-			var isRebalanced = this.curTeam.format.startsWith('gen9rebalanced');
-			var is35Pokes = this.curTeam.format.includes('35pokes');
-			var isNatDex = !isRebalanced && !is35Pokes && (this.curTeam.format.includes('nationaldex') || this.curTeam.format.includes('natdex'));
-			var isHackmons = this.curTeam.format.includes('hackmons') || this.curTeam.format.endsWith('bh');
+			var isNatDex = isNationalDex(this.curTeam.format);
+			var rules = Dex.getSanctumRules(this.curTeam.format);
+			var isHackmons = rules ? rules.hackmons : this.curTeam.format.includes('hackmons') || this.curTeam.format.endsWith('bh');
 			var species = this.curTeam.dex.species.get(set.species);
-			if (!set) return;
 			buf += '<div class="resultheader"><h3>Details</h3></div>';
 			buf += '<form class="detailsform">';
 
@@ -2867,25 +2881,25 @@
 			if (!isLetsGo && (this.curTeam.gen === 7 || isNatDex || (isBDSP && species.baseSpecies === 'Unown'))) {
 				buf += '<div class="formrow"><label class="formlabel" title="Hidden Power Type">Hidden Power:</label><div><select name="hptype" class="button">';
 				buf += '<option value=""' + (!set.hpType ? ' selected="selected"' : '') + '>(automatic type)</option>'; // unset
-				var types = Dex.types.all();
-				for (var i = 0; i < types.length; i++) {
-					if (types[i].HPivs) {
-						buf += '<option value="' + types[i].name + '"' + (set.hpType === types[i].name ? ' selected="selected"' : '') + '>' + types[i].name + '</option>';
-					}
+				var hpTypes = rules ? BattleTeambuilderTable.gen9sanctified.teraTypes.filter(function (type) {
+					return type !== 'Normal' && type !== 'Fairy' && type !== 'Stellar';
+				}) : Dex.types.all().filter(function (type) { return type.HPivs; }).map(function (type) { return type.name; });
+				for (var i = 0; i < hpTypes.length; i++) {
+					buf += '<option value="' + hpTypes[i] + '"' + (set.hpType === hpTypes[i] ? ' selected="selected"' : '') + '>' + hpTypes[i] + '</option>';
 				}
 				buf += '</select></div></div>';
 			}
 
-			if (this.curTeam.gen === 9) {
+			var tera = getSetTera(this.curTeam, set, species);
+			if (tera) {
 				buf += '<div class="formrow"><label class="formlabel" title="Tera Type">Tera Type:</label><div>';
-				if (species.forceTeraType) {
-					buf += species.forceTeraType;
+				if (tera.fixed) {
+					buf += '&nbsp;' + tera.fixed;
 				} else {
 					buf += '<select name="teratype" class="button">';
-					var types = Dex.types.all();
-					var teraType = set.teraType || species.types[0];
-					for (var i = 0; i < types.length; i++) {
-						buf += '<option value="' + types[i].name + '"' + (teraType === types[i].name ? ' selected="selected"' : '') + '>' + types[i].name + '</option>';
+					var teraTypes = rules ? BattleTeambuilderTable.gen9sanctified.teraTypes : Dex.types.all().map(function (type) { return type.name; });
+					for (var i = 0; i < teraTypes.length; i++) {
+						buf += '<option value="' + teraTypes[i] + '"' + (tera.type === teraTypes[i] ? ' selected="selected"' : '') + '>' + teraTypes[i] + '</option>';
 					}
 					buf += '</select>';
 				}
@@ -2907,9 +2921,8 @@
 			var species = this.curTeam.dex.species.get(set.species);
 			var isLetsGo = this.curTeam.format.includes('letsgo');
 			var isBDSP = this.curTeam.format.includes('bdsp');
-			var isRebalanced = this.curTeam.format.startsWith('gen9rebalanced');
-			var is35Pokes = this.curTeam.format.includes('35pokes');
-			var isNatDex = !isRebalanced && !is35Pokes && (this.curTeam.format.includes('nationaldex') || this.curTeam.format.includes('natdex'));
+			var isNatDex = isNationalDex(this.curTeam.format);
+			var rules = Dex.getSanctumRules(this.curTeam.format);
 
 			// level
 			var level = parseInt(this.$chart.find('input[name=level]').val(), 10);
@@ -2917,10 +2930,12 @@
 			if (level !== 100 || set.level) set.level = level;
 
 			// happiness
-			var happiness = parseInt(this.$chart.find('input[name=happiness]').val(), 10);
-			if (isNaN(happiness) || happiness > 255 || happiness < 0) happiness = 255;
-			set.happiness = happiness;
-			if (set.happiness === 255) delete set.happiness;
+			if (!rules || e.target.name === 'happiness') {
+				var happiness = parseInt(this.$chart.find('input[name=happiness]').val(), 10);
+				if (isNaN(happiness) || happiness > 255 || happiness < 0) happiness = 255;
+				set.happiness = happiness;
+				if (set.happiness === 255) delete set.happiness;
+			}
 
 			// shiny
 			var shiny = (this.$chart.find('input[name=shiny]:checked').val() === 'yes');
@@ -2961,16 +2976,19 @@
 			}
 
 			// HP type
-			var hpType = this.$chart.find('select[name=hptype]').val();
-			if (Dex.types.isName(hpType)) {
-				set.hpType = hpType;
-			} else {
-				delete set.hpType;
+			if (!rules || e.target.name === 'hptype') {
+				var hpType = this.$chart.find('select[name=hptype]').val();
+				if (Dex.types.isName(hpType)) {
+					set.hpType = hpType;
+				} else {
+					delete set.hpType;
+				}
 			}
 
 			// Tera type
 			var teraType = this.$chart.find('select[name=teratype]').val();
-			if (Dex.types.isName(teraType) && teraType !== species.types[0]) {
+			var tera = getSetTera(this.curTeam, set, species);
+			if (tera && (rules ? BattleTeambuilderTable.gen9sanctified.teraTypes.includes(teraType) : Dex.types.isName(teraType)) && teraType !== tera.defaultType) {
 				set.teraType = teraType;
 			} else {
 				delete set.teraType;
@@ -3001,8 +3019,8 @@
 						buf += '<span class="detailcell"><label>Gmax</label>' + (set.gigantamax || species.forme === 'Gmax' ? 'Yes' : 'No') + '</span>';
 					}
 				}
-				if (this.curTeam.gen === 9) {
-					buf += '<span class="detailcell"><label>Tera Type</label>' + (species.forceTeraType || set.teraType || species.types[0]) + '</span>';
+				if (tera) {
+					buf += '<span class="detailcell"><label>Tera Type</label>' + (tera.fixed || set.teraType || tera.defaultType) + '</span>';
 				}
 			}
 			this.$('button[name=details]').html(buf);
@@ -3175,7 +3193,12 @@
 			var format = this.curTeam.format;
 			switch (name) {
 			case 'pokemon':
-				val = (id in BattlePokedex ? this.curTeam.dex.species.get(e.currentTarget.value).name : '');
+				if (Dex.getSanctumRules(format)) {
+					var species = this.curTeam.dex.species.get(e.currentTarget.value);
+					val = species.exists ? species.name : '';
+				} else {
+					val = (id in BattlePokedex ? this.curTeam.dex.species.get(e.currentTarget.value).name : '');
+				}
 				break;
 			case 'ability':
 				if (id in BattleItems && format && format.endsWith("dualwielding")) {
@@ -3500,34 +3523,42 @@
 			if (set.dynamaxLevel) delete set.dynamaxLevel;
 			if (set.gigantamax) delete set.gigantamax;
 			if (set.teraType) delete set.teraType;
-			var isHackmons = this.curTeam.format.includes('hackmons') || this.curTeam.format.endsWith('bh');
+			var table = window.BattleTeambuilderTable;
+			var rules = table && table.sanctumFormats && table.sanctumFormats[this.curTeam.format];
+			var isHackmons = rules ? rules.hackmons : this.curTeam.format.includes('hackmons') || this.curTeam.format.endsWith('bh');
+			set.moves = [];
 			if (!isHackmons && species.requiredItems.length === 1) {
 				set.item = species.requiredItems[0];
 			} else {
 				set.item = '';
 			}
-			if (!isHackmons && species.isMega && typeof species.battleOnly === 'string') {
-				species = this.curTeam.dex.species.get(species.battleOnly);
+			if (rules) {
+				set.species = species.name;
+				set.ability = Dex.getSanctumDefaultAbility(species, set, rules);
+			} else {
+				set.ability = this.getDefaultAbility(species, isHackmons);
 			}
-			set.ability = species.abilities['0'];
-			var bans = window.BattleTeambuilderTable && BattleTeambuilderTable.bannedAbilities;
-			var bannedAbilities = bans && bans[this.curTeam.format];
-			if (bannedAbilities && bannedAbilities.includes(toID(set.ability))) {
-				set.ability = '';
-				for (var slot in species.abilities) {
-					if (slot === 'H' && species.unreleasedHidden === true) continue;
-					if (bannedAbilities.includes(toID(species.abilities[slot]))) continue;
-					set.ability = species.abilities[slot];
-					break;
-				}
-			}
-
-			set.moves = [];
 			set.evs = {};
 			set.ivs = {};
 			set.nature = '';
 			this.updateSetTop();
 			if (selectNext) this.$(set.item || !this.$('input[name=item]').length ? (this.$('input[name=ability]').length ? 'input[name=ability]' : 'input[name=move1]') : 'input[name=item]').select();
+		},
+		getDefaultAbility: function (species, isHackmons) {
+			if (!isHackmons && species.isMega && typeof species.battleOnly === 'string') {
+				species = this.curTeam.dex.species.get(species.battleOnly);
+			}
+			var bans = window.BattleTeambuilderTable && BattleTeambuilderTable.bannedAbilities;
+			var bannedAbilities = bans && bans[this.curTeam.format];
+			if (bannedAbilities && bannedAbilities.includes(toID(species.abilities['0']))) {
+				for (var slot in species.abilities) {
+					if (slot === 'H' && species.unreleasedHidden === true) continue;
+					if (bannedAbilities.includes(toID(species.abilities[slot]))) continue;
+					return species.abilities[slot];
+				}
+				return '';
+			}
+			return species.abilities['0'];
 		},
 
 		/*********************************************************
@@ -3610,7 +3641,7 @@
 				if (i !== data.i && i !== data.i + 1) {
 					buf += '<li><button name="moveHere" value="' + i + '" class="option"><i class="fa fa-arrow-right"></i> Move here</button></li>';
 				}
-				buf += '<li' + (i === data.i ? ' style="opacity:.3"' : ' style="opacity:.6"') + '><span class="picon" style="display:inline-block;vertical-align:middle;' + Dex.getPokemonIcon(set) + '"></span> ' + BattleLog.escapeHTML(set.name || set.species) + '</li>';
+				buf += '<li' + (i === data.i ? ' style="opacity:.3"' : ' style="opacity:.6"') + '><span class="picon" style="display:inline-block;vertical-align:middle;' + Dex.getPokemonIcon(set, false, data.format) + '"></span> ' + BattleLog.escapeHTML(set.name || set.species) + '</li>';
 			}
 			if (i !== data.i && i !== data.i + 1) {
 				buf += '<li><button name="moveHere" value="' + i + '" class="option"><i class="fa fa-arrow-right"></i> Move here</button></li>';
@@ -3670,6 +3701,7 @@
 			if (Dex.prefs('nopastgens')) gen = 'dex';
 			if (Dex.prefs('bwgfx') && dir === 'dex') gen = 'gen5';
 			spriteDir += dir;
+			if (species.num <= 0 && Dex.getSanctumRules(this.room.curTeam.format)) spriteDir = Config.hostURL + 'sprites/custom';
 			if (dir === 'dex') {
 				spriteSize = 120;
 				spriteDim = 'width: 120px; height: 120px;';
@@ -3685,7 +3717,7 @@
 				var form = (formid ? formid[0].toUpperCase() + formid.slice(1) : '');
 				buf += '<button name="setForm" value="' + form + '" style="';
 				buf += 'background-image: url(' + spriteDir + '/' + baseid + (form ? '-' + formid : '') + '.png); ' + spriteDim + '" class="option';
-				buf += (form === (species.forme || '') ? ' cur' : '') + '"></button>';
+				buf += (formid === toID(species.forme) ? ' cur' : '') + '"></button>';
 			}
 			buf += '<div style="clear:both"></div>';
 			buf += '</div>';
@@ -3693,9 +3725,10 @@
 			this.$el.html(buf).css({'max-width': (4 + spriteSize) * 7});
 		},
 		setForm: function (form) {
-			var species = Dex.species.get(this.curSet.species);
-			if (form && form !== species.form) {
-				this.curSet.species = Dex.species.get(species.baseSpecies + form).name;
+			var dex = Dex.getSanctumRules(this.room.curTeam.format) ? this.room.curTeam.dex : Dex;
+			var species = dex.species.get(this.curSet.species);
+			if (form && toID(form) !== toID(species.forme)) {
+				this.curSet.species = dex.species.get(species.baseSpecies + form).name;
 			} else if (!form) {
 				this.curSet.species = species.baseSpecies;
 			}

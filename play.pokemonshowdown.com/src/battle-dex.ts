@@ -20,6 +20,13 @@
 
 declare var require: any;
 declare var global: any;
+interface Species {
+	readonly requiredAbility?: string;
+	readonly requiredTeraType?: TypeName;
+}
+interface Item {
+	readonly forcedForme?: string;
+}
 if (typeof window === 'undefined') {
 	// Node
 	(global as any).window = global;
@@ -228,6 +235,47 @@ const Dex = new class implements ModdedDex {
 		if (!gen) return this;
 		return this.mod(`gen${gen}` as ID);
 	}
+	getSanctumRules(format?: string) {
+		return format && window.BattleTeambuilderTable?.sanctumFormats?.[format];
+	}
+	getSanctumStartingSpecies(species: Species, set: Pick<PokemonSet, 'moves' | 'item'>): Species {
+		const dex = Dex.mod('gen9sanctified' as ID);
+		const origin = species.battleOnly;
+		if (species.name.endsWith('-Gmax')) return dex.species.get(species.name.slice(0, -5));
+		if (typeof origin === 'string') return dex.species.get(origin);
+		if (Array.isArray(origin)) {
+			if (species.id === 'necrozmaultra' && set.moves?.some(move => toID(move) === 'sunsteelstrike')) {
+				return dex.species.get('Necrozma-Dusk-Mane');
+			}
+			return dex.species.get(origin[0]);
+		}
+		const item = dex.items.get(set.item || '');
+		if (item.forcedForme && dex.species.get(item.forcedForme).baseSpecies === species.name) {
+			return dex.species.get(item.forcedForme);
+		}
+		return species;
+	}
+	getSanctumDefaultAbility(selected: Species, set: PokemonSet, rules: {hackmons: boolean, abilities: string[]}) {
+		if (!rules.hackmons && selected.requiredAbility) {
+			return rules.abilities.includes(toID(selected.requiredAbility)) ? selected.requiredAbility : '';
+		}
+		const start = rules.hackmons ? selected : Dex.getSanctumStartingSpecies(selected, set);
+		for (const [slot, ability] of Object.entries(start.abilities)) {
+			if (!rules.hackmons && slot === 'H' && start.unreleasedHidden === true) continue;
+			if (rules.abilities.includes(toID(ability))) return ability;
+		}
+		return rules.hackmons && rules.abilities.includes('noability') ? 'No Ability' : '';
+	}
+	getSanctumTera(set: PokemonSet, hackmons: boolean) {
+		const selected = Dex.mod('gen9sanctified' as ID).species.get(set.species);
+		const start = hackmons ? selected : Dex.getSanctumStartingSpecies(selected, set);
+		const required = start.requiredTeraType || start.forceTeraType;
+		const fixed = !hackmons && required;
+		const defaultType = required || start.types[0];
+		const types: string[] = BattleTeambuilderTable.gen9sanctified.teraTypes;
+		const chosen = set.teraType && types.find(type => toID(type) === toID(set.teraType));
+		return {fixed, defaultType, type: fixed || chosen || defaultType};
+	}
 
 	resolveAvatar(avatar: string): string {
 		if (window.BattleAvatarNumbers && avatar in BattleAvatarNumbers) {
@@ -358,7 +406,7 @@ const Dex = new class implements ModdedDex {
 			let data = window.BattleItems[id];
 			if (data && typeof data.exists === 'boolean') return data;
 			if (!data) data = {exists: false};
-			let item = new Item(id, name, data);
+			let item = Object.assign(new Item(id, name, data), {forcedForme: data.forcedForme});
 			window.BattleItems[id] = item;
 			return item;
 		},
@@ -440,7 +488,9 @@ const Dex = new class implements ModdedDex {
 				if (!data.tier && data.baseSpecies && toID(data.baseSpecies) !== id) {
 					data.tier = this.species.get(data.baseSpecies).tier;
 				}
-				species = new Species(id, name, data);
+				species = Object.assign(new Species(id, name, data), {
+					requiredAbility: data.requiredAbility, requiredTeraType: data.requiredTeraType,
+				});
 				if (!this.modData) {
 					window.BattlePokedex[id] = species;
 				}
@@ -778,7 +828,7 @@ const Dex = new class implements ModdedDex {
 		return num;
 	}
 
-	getPokemonIcon(pokemon: string | Pokemon | ServerPokemon | PokemonSet | null, facingLeft?: boolean) {
+	getPokemonIcon(pokemon: string | Pokemon | ServerPokemon | PokemonSet | null, facingLeft?: boolean, format?: string) {
 		if (pokemon === 'pokeball') {
 			return `background:transparent url(${Dex.resourcePrefix}sprites/pokemonicons-pokeball-sheet.png) no-repeat scroll -0px 4px`;
 		} else if (pokemon === 'pokeball-statused') {
@@ -821,16 +871,21 @@ const Dex = new class implements ModdedDex {
 			} else if (id === 'unfezantaevian') {
 				clean_id = 'unfezant-aevian-male';
 			}
+			if (this.getSanctumRules(format)) {
+				const species = Dex.mod('gen9sanctified' as ID).species.get(id);
+				if (species.forme && species.num <= 0 && species.cosmeticFormes) clean_id = species.spriteid;
+			}
 
 			return `background:transparent url(${Config.hostURL}sprites/icons/${clean_id}.png) no-repeat scroll 0 0${fainted}; background-position: center;`;
 		}
 		return `background:transparent url(${Dex.resourcePrefix}sprites/pokemonicons-sheet.png?v21) no-repeat scroll -${left}px -${top}px${fainted}`;
 	}
 
-	getTeambuilderSpriteData(pokemon: any, gen: number = 0): TeambuilderSpriteData {
+	getTeambuilderSpriteData(pokemon: any, gen: number = 0, format?: string): TeambuilderSpriteData {
 		let id = toID(pokemon.species);
 		let spriteid = pokemon.spriteid;
-		let species = Dex.species.get(pokemon.species);
+		const dex = this.getSanctumRules(format) ? Dex.mod('gen9sanctified' as ID) : Dex;
+		const species = dex.species.get(pokemon.species);
 		if (pokemon.species && !spriteid) {
 			spriteid = species.spriteid || toID(pokemon.species);
 		}
@@ -884,9 +939,9 @@ const Dex = new class implements ModdedDex {
 		return spriteData;
 	}
 
-	getTeambuilderSprite(pokemon: any, gen: number = 0) {
+	getTeambuilderSprite(pokemon: any, gen: number = 0, format?: string) {
 		if (!pokemon) return '';
-		const data = this.getTeambuilderSpriteData(pokemon, gen);
+		const data = this.getTeambuilderSpriteData(pokemon, gen, format);
 		let shiny = (data.shiny ? '-shiny' : '');
 		let spriteDir = data.spriteDir;
 		return 'background-image:url(' + (data.isCustom ? Config.hostURL : Dex.resourcePrefix) + spriteDir + shiny + '/' + data.spriteid + '.png);background-position:' + data.x + 'px ' + data.y + 'px;background-repeat:no-repeat';
@@ -1011,7 +1066,9 @@ class ModdedDex {
 				}
 			}
 
-			const item = new Item(id, name, data);
+			const override = window.BattleTeambuilderTable[this.modid]?.overrideItemData?.[id];
+			if (override) Object.assign(data, override);
+			const item = Object.assign(new Item(id, name, data), {forcedForme: data.forcedForme});
 			this.cache.Items[id] = item;
 			return item;
 		},
@@ -1050,6 +1107,21 @@ class ModdedDex {
 	species = {
 		get: (name: string): Species => {
 			let id = toID(name);
+			if (this.modid === 'gen9sanctified' && id) {
+				if (this.cache.Species.hasOwnProperty(id)) return this.cache.Species[id];
+				// Packed sets omit hyphens. Resolve cosmetics before global aliases collapse them to their base.
+				const overrides = BattleTeambuilderTable[this.modid].overrideSpeciesData;
+				for (let end = id.length - 1; end > 0; end--) {
+					const prefix = id.slice(0, end);
+					const forms: string[] | undefined = overrides[prefix]?.cosmeticFormes ?? window.BattlePokedex?.[prefix]?.cosmeticFormes;
+					const form = forms?.find(n => toID(n) === id);
+					if (!form) continue;
+					const base = this.species.get(prefix);
+					return this.cache.Species[id] = new Species(id, form, {
+						...base, name: form, forme: form.slice(base.name.length + 1), baseForme: '', baseSpecies: base.name, otherFormes: null,
+					});
+				}
+			}
 			if (window.BattleAliases && id in BattleAliases) {
 				name = BattleAliases[id];
 				id = toID(name);
@@ -1084,7 +1156,9 @@ class ModdedDex {
 			}
 			if (data.gen > this.gen) data.tier = 'Illegal';
 
-			const species = new Species(id, name, data);
+			const species = Object.assign(new Species(id, name, data), {
+				requiredAbility: data.requiredAbility, requiredTeraType: data.requiredTeraType,
+			});
 			this.cache.Species[id] = species;
 			return species;
 		},

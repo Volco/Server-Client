@@ -2323,7 +2323,8 @@ class BattleStatGuesser {
 
 	constructor(formatid: ID) {
 		this.formatid = formatid;
-		this.dex = formatid ? Dex.mod(formatid.slice(0, 4) as ID) : Dex;
+		const mod = Dex.getSanctumRules(formatid) ? 'gen9sanctified' : formatid?.slice(0, 4);
+		this.dex = mod ? Dex.mod(mod as ID) : Dex;
 		this.ignoreEVLimits = (
 			this.dex.gen < 3 ||
 			((this.formatid.endsWith('hackmons') || this.formatid.endsWith('bh')) && this.dex.gen !== 6) ||

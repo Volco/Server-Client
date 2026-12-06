@@ -21,6 +21,24 @@ type SearchRow = (
 
 type SearchFilter = [string, string];
 
+interface SanctumFormatSearchData {
+	pokemon: {[id: string]: string};
+	items: ID[];
+	moves: ID[];
+	abilities: ID[];
+	conflicts: {[choice: string]: string[]};
+	doubles: boolean;
+	hackmons: boolean;
+}
+
+interface SanctumLearnset {
+	moves: ID[];
+	shinyOnly?: ID[];
+	nonshinyOnly?: ID[];
+	starts?: ID[];
+	abilities?: {[id: string]: string};
+}
+
 /** ID, SearchType, index (if alias), offset (if offset alias) */
 declare const BattleSearchIndex: [ID, SearchType, number?, number?][];
 declare const BattleSearchIndexOffset: any;
@@ -108,9 +126,11 @@ class DexSearch {
 		if (!query) {
 			this.results = this.typedSearch?.getResults(this.filters, this.sortCol, this.reverseSort) || [];
 		} else {
+			// An exact lookup can arrive before the user has opened the default list.
+			if (this.typedSearch?.sanctum && !this.typedSearch.illegalReasons) this.typedSearch.getResults();
 			this.results = this.textSearch(query);
 		}
-		if (this.typedSearch?.searchType === 'pokemon' && this.typedSearch.format.startsWith('sanctified')) {
+		if (this.typedSearch?.searchType === 'pokemon' && (this.typedSearch.sanctum || this.typedSearch.format.startsWith('sanctified'))) {
 			// Other mods can index a species ID that Dawn renders as an alias (e.g. Tatsugiri-Mega).
 			const seen = new Set<string>();
 			const rows: SearchRow[] = [];
@@ -329,8 +349,10 @@ class DexSearch {
 		let instafilter: [SearchType, ID, number] | null = null;
 		let instafilterSort = [0, 1, 2, 5, 4, 3, 6, 7, 8];
 		let illegal = this.typedSearch?.illegalReasons;
-		const teamTypes = searchType === 'pokemon' && /monotype|monothreat/.test(this.typedSearch!.format) ?
-			this.filters?.filter(([type]) => type === 'type') : null;
+		const sanctum = this.typedSearch?.sanctum;
+		const sanctumTypes: ID[] | undefined = sanctum && BattleTeambuilderTable.gen9sanctified.teraTypes?.map(toID);
+		const activeFilters = sanctum ? this.filters :
+			searchType === 'pokemon' && /monotype|monothreat/.test(this.typedSearch!.format) ? this.filters?.filter(([type]) => type === 'type') : null;
 
 		// We aren't actually looping through the entirety of the searchIndex
 		for (i = 0; i < BattleSearchIndex.length; i++) {
@@ -413,9 +435,11 @@ class DexSearch {
 
 			// some aliases are substrings
 			if (queryAlias === id && query !== id) continue;
-			if (teamTypes?.length && !this.typedSearch!.filter([type, id], teamTypes)) continue;
+			if (activeFilters?.length && !this.typedSearch!.filter([type, id], activeFilters)) continue;
 
 			if (searchType && searchTypeIndex !== typeIndex) {
+				if (sanctum && ((type === 'move' && !sanctum.moves.includes(id)) || (type === 'ability' && !sanctum.abilities.includes(id)) ||
+					(type === 'type' && sanctumTypes && !sanctumTypes.includes(id)))) continue;
 				// This is a filter, set it as an instafilter candidate
 				if (!instafilter || instafilterSort[typeIndex] < instafilterSort[instafilter[2]]) {
 					instafilter = [type, id, typeIndex];
@@ -470,7 +494,7 @@ class DexSearch {
 		if (instafilter && count < 20) {
 			// Result count is less than 20, so we can instafilter
 			let matches = this.instafilter(searchType, instafilter[0], instafilter[1]);
-			if (teamTypes?.length) matches = matches.filter(row => this.typedSearch!.filter(row, teamTypes));
+			if (activeFilters?.length) matches = matches.filter(row => this.typedSearch!.filter(row, activeFilters));
 			if (matches.length > 1) bufs.push(matches);
 		}
 
@@ -481,6 +505,12 @@ class DexSearch {
 		let buf: SearchRow[] = [];
 		let illegalBuf: SearchRow[] = [];
 		let illegal = this.typedSearch?.illegalReasons;
+		if (this.typedSearch?.sanctum && ((searchType === 'pokemon' && ['type', 'ability', 'move'].includes(fType)) ||
+			(searchType === 'move' && ['type', 'category', 'pokemon'].includes(fType)))) {
+			const value = fType === 'type' || fType === 'category' ? fId.charAt(0).toUpperCase() + fId.slice(1) : fId;
+			const rows = this.typedSearch.getResults([...(this.filters || []), [fType, value]]);
+			return [['header', `${value} ${DexSearch.typeName[searchType]}`], ...rows.filter(row => row[0] === searchType && !illegal?.[row[1]])];
+		}
 		if (searchType === 'pokemon') {
 			switch (fType) {
 			case 'type':
@@ -553,6 +583,8 @@ class DexSearch {
 
 abstract class BattleTypedSearch<T extends SearchType> {
 	searchType: T;
+	sanctum?: SanctumFormatSearchData;
+	protected sanctumMoves?: Set<ID>;
 	/**
 	 * Dex for the mod/generation to search.
 	 */
@@ -602,6 +634,8 @@ abstract class BattleTypedSearch<T extends SearchType> {
 		this.baseIllegalResults = null;
 
 		const original_format = format;
+		this.sanctum = window.BattleTeambuilderTable?.sanctumFormats?.[format];
+		if (this.sanctum) this.sanctumMoves = new Set(this.sanctum.moves);
 
 		if (format.slice(0, 3) === 'gen') {
 			const gen = (Number(format.charAt(3)) || 6);
@@ -610,7 +644,7 @@ abstract class BattleTypedSearch<T extends SearchType> {
 		} else if (!format) {
 			this.dex = Dex;
 		}
-		if (format.includes('sanctified')) {
+		if (this.sanctum || format.includes('sanctified')) {
 			this.dex = Dex.mod('gen9sanctified' as ID);
 		}
 		if (format.includes('espionage')) {
@@ -692,7 +726,7 @@ abstract class BattleTypedSearch<T extends SearchType> {
 		}
 		if (format === 'partnersincrime') this.formatType = 'doubles';
 		if (format.startsWith('ffa') || format === 'freeforall') this.formatType = 'doubles';
-		if (format.includes('sanctified')) {
+		if (this.sanctum || format.includes('sanctified')) {
 			this.formatType = 'sanctified';
 		}
 		if (format.includes('espionage')) {
@@ -893,6 +927,7 @@ abstract class BattleTypedSearch<T extends SearchType> {
 		return '' as ID;
 	}
 	protected canLearn(speciesid: ID, moveid: ID) {
+		if (this.sanctum) return this.sanctumCanLearn(speciesid, moveid);
 		let move;
 		// Handle custom format moves
 		if (this.formatType === 'sanctified') {
@@ -972,7 +1007,53 @@ abstract class BattleTypedSearch<T extends SearchType> {
 		}
 		return false;
 	}
+	protected sanctumEntry(id: ID): SanctumLearnset | undefined {
+		const table = window.BattleTeambuilderTable?.sanctumLearnsets;
+		if (table?.[id]) return table[id];
+		const species = this.dex.species.get(id);
+		const base = this.dex.species.get(species.baseSpecies);
+		if (base.cosmeticFormes?.includes(species.name)) return table?.[base.id];
+	}
+	protected conflictsWithSet(choice: string, set?: Partial<PokemonSet> | null) {
+		const conflicts = this.sanctum?.conflicts?.[choice];
+		return conflicts && set && (conflicts.includes('ability:' + toID(set.ability)) ||
+			set.moves?.some(move => conflicts.includes('move:' + toID(move))));
+	}
+	protected sanctumCanLearn(speciesid: ID, moveid: ID, set?: Partial<PokemonSet> | null) {
+		if (!this.sanctumMoves?.has(moveid) || this.conflictsWithSet('move:' + moveid, set)) return false;
+		const moves = set?.moves?.map(toID) || [];
+		const ability = toID(set?.ability);
+		if (this.sanctum!.hackmons) {
+			return !!this.sanctumEntry(speciesid) || speciesid in this.sanctum!.pokemon;
+		}
+		if (set?.hpType && moveid.startsWith('hiddenpower') && moveid.length > 11 && moveid.slice(11) !== toID(set.hpType)) return false;
+		let sources = [speciesid];
+		// An unbound species filter includes either event forme. A known set only gets its own.
+		const eventForme = speciesid === 'rockruff' ? ['owntempo', 'rockruffdusk'] :
+			speciesid === 'greninja' ? ['battlebond', 'greninjabond'] : null;
+		if (eventForme) {
+			if (ability === eventForme[0]) sources = [eventForme[1] as ID];
+			else if (!ability) sources.push(eventForme[1] as ID);
+		}
+		if (speciesid === 'necrozmaultra' && set) {
+			if (moves.includes('sunsteelstrike' as ID)) sources = ['necrozmaduskmane' as ID];
+			else if (moves.includes('moongeistbeam' as ID)) sources = ['necrozmadawnwings' as ID];
+		}
+		return sources.some(id => {
+			const entry = this.sanctumEntry(id);
+			if (!entry?.moves.includes(moveid)) return false;
+			return set?.shiny === undefined || !(set.shiny ? entry.nonshinyOnly : entry.shinyOnly)?.includes(moveid);
+		});
+	}
+	protected sanctumItemForme(species: Species) {
+		if (this.set?.item && !this.sanctum?.hackmons) {
+			const name = this.dex.items.get(this.set.item).forcedForme;
+			if (name && this.dex.species.get(name).baseSpecies === species.name) return this.dex.species.get(name);
+		}
+		return species;
+	}
 	getSanctifiedSpeciesPool(): {[id: string]: string} | undefined {
+		if (this.sanctum) return this.sanctum.pokemon;
 		const table = window.BattleTeambuilderTable?.gen9sanctified;
 		if (this.format === 'sanctifieddoubles') return table?.doublesPokemon;
 		if (this.format === 'sanctifiedmonotype') return table?.monotypePokemon;
@@ -1104,7 +1185,9 @@ class BattlePokemonSearch extends BattleTypedSearch<'pokemon'> {
 		let table = BattleTeambuilderTable;
 		const pool = this.getSanctifiedSpeciesPool();
 		if (pool) {
-			const results: SearchRow[] = [['header', format === 'sanctifieddoubles' ? 'Sanctified Doubles' : 'Sanctified Monotype']];
+			const header = format === 'sanctifieddoubles' ? 'Sanctified Doubles' :
+				format === 'sanctifiedmonotype' ? 'Sanctified Monotype' : 'Pokémon';
+			const results: SearchRow[] = [['header', header]];
 			for (const id in pool) results.push(['pokemon', toID(id)]);
 			return results;
 		}
@@ -1292,14 +1375,29 @@ class BattlePokemonSearch extends BattleTypedSearch<'pokemon'> {
 
 		return tierSet;
 	}
+	private sharesMonotype(species: Species, value: string) {
+		// Same Type Clause checks the starting forme and, for held Mega/Ultra transformations,
+		// the transformed forme. A team that still has two types can supply one OR chip.
+		const starts = this.sanctumEntry(species.id)?.starts || [species.id];
+		for (const type of value.split('|') as TypeName[]) {
+			if ((species.isMega || species.id === 'necrozmaultra') && !species.types.includes(type)) continue;
+			for (const start of starts) {
+				if (this.dex.species.get(start).types.includes(type)) return true;
+			}
+		}
+		return false;
+	}
 	filter(row: SearchRow, filters: string[][]) {
 		if (!filters) return true;
 		if (row[0] !== 'pokemon') return true;
 		const species = this.dex.species.get(row[1]);
+		const context = this.sanctum && {ability: filters.find(f => f[0] === 'ability')?.[1], moves: filters.filter(f => f[0] === 'move').map(f => f[1])};
 		for (const [filterType, value] of filters) {
 			switch (filterType) {
 			case 'type':
-				if (species.types[0] !== value && species.types[1] !== value) return false;
+				if (this.sanctum && this.format === 'sanctifiedmonotype') {
+					if (!this.sharesMonotype(species, value)) return false;
+				} else if (!species.types.includes(value as TypeName)) return false;
 				break;
 			case 'egggroup':
 				if (species.eggGroups[0] !== value && species.eggGroups[1] !== value) return false;
@@ -1308,10 +1406,14 @@ class BattlePokemonSearch extends BattleTypedSearch<'pokemon'> {
 				if (this.getTier(species) !== value) return false;
 				break;
 			case 'ability':
-				if (!Dex.hasAbility(species, value)) return false;
+				if (this.sanctum) {
+					const id = toID(value);
+					if (!this.sanctum.abilities.includes(id)) return false;
+					if (!this.sanctum.hackmons && !this.sanctumEntry(species.id)?.abilities?.[id]) return false;
+				} else if (!Dex.hasAbility(species, value)) return false;
 				break;
 			case 'move':
-				if (!this.canLearn(species.id, value as ID)) return false;
+				if (context ? !this.sanctumCanLearn(species.id, value as ID, context) : !this.canLearn(species.id, value as ID)) return false;
 			}
 		}
 		return true;
@@ -1348,6 +1450,7 @@ class BattleAbilitySearch extends BattleTypedSearch<'ability'> {
 		return BattleAbilities;
 	}
 	getDefaultResults(): SearchRow[] {
+		if (this.sanctum) return this.sanctum.abilities.map(id => ['ability', id]);
 		const results: SearchRow[] = [];
 		for (let id in BattleAbilities) {
 			results.push(['ability', id as ID]);
@@ -1363,6 +1466,18 @@ class BattleAbilitySearch extends BattleTypedSearch<'ability'> {
 		let species = dex.species.get(this.species);
 		let abilitySet: SearchRow[] = [['header', "Abilities"]];
 
+		if (this.sanctum && !this.sanctum.hackmons) {
+			const slots = this.sanctumEntry(this.sanctumItemForme(species).id)?.abilities || {};
+			if (species.isMega) abilitySet.unshift(['html', `Will be <strong>${species.abilities[0]}</strong> after Mega Evolving.`]);
+			for (const [id, slot] of Object.entries(slots)) {
+				if (!this.sanctum.abilities.includes(id as ID)) continue;
+				if (species.baseSpecies === 'Zygarde' && toID(this.set?.item) === 'zygardite' && id !== 'powerconstruct') continue;
+				if (slot === 'H') abilitySet.push(['header', 'Hidden Ability']);
+				if (slot === 'S') abilitySet.push(['header', 'Special Event Ability']);
+				abilitySet.push(['ability', id as ID]);
+			}
+			return abilitySet;
+		}
 		if (species.isMega) {
 			abilitySet.unshift(['html', `Will be <strong>${species.abilities['0']}</strong> after Mega Evolving.`]);
 			species = dex.species.get(typeof species.battleOnly === 'string' ? species.battleOnly : species.baseSpecies);
@@ -1381,7 +1496,9 @@ class BattleAbilitySearch extends BattleTypedSearch<'ability'> {
 		}
 		if (isAAA || format.includes('metronomebattle') || isHackmons) {
 			let abilities: ID[] = [];
-			for (let i in this.getTable()) {
+			if (this.sanctum?.hackmons) {
+				abilities = this.sanctum.abilities.filter(id => !this.conflictsWithSet('ability:' + id, this.set));
+			} else for (let i in this.getTable()) {
 				const ability = dex.abilities.get(i);
 				if (ability.isNonstandard) continue;
 				if (ability.gen > dex.gen) continue;
@@ -1435,6 +1552,7 @@ class BattleItemSearch extends BattleTypedSearch<'item'> {
 		return BattleItems;
 	}
 	getDefaultResults(): SearchRow[] {
+		if (this.sanctum) return this.sanctum.items.map(id => ['item', id]);
 		let table = BattleTeambuilderTable;
 		if (this.formatType?.startsWith('bdsp')) {
 			table = table['gen8bdsp'];
@@ -1484,8 +1602,19 @@ class BattleItemSearch extends BattleTypedSearch<'item'> {
 	}
 	getBaseResults(): SearchRow[] {
 		if (!this.species) return this.getDefaultResults();
-		const speciesName = this.dex.species.get(this.species).name;
-		const results = this.getDefaultResults();
+		const species = this.dex.species.get(this.species);
+		const speciesName = species.name;
+		let results = this.getDefaultResults();
+		if (this.sanctum && !this.sanctum.hackmons) {
+			const required = species.requiredItems?.map(toID);
+			const banned = window.BattleTeambuilderTable?.bannedMegaStones?.['gen9' + this.format]?.[species.id];
+			results = results.filter(([, id]) => {
+				if (banned?.[id] || (required?.length && !required.includes(id as ID))) return false;
+				if (id === 'zygardite' && species.baseSpecies === 'Zygarde' && this.set?.ability && toID(this.set.ability) !== 'powerconstruct') return false;
+				const target = this.dex.items.get(id).forcedForme;
+				return !target || this.dex.species.get(target).baseSpecies !== species.name || toID(target) in this.sanctum!.pokemon;
+			});
+		}
 		const speciesSpecific: SearchRow[] = [];
 		for (const row of results) {
 			if (row[0] !== 'item') continue;
@@ -1497,7 +1626,7 @@ class BattleItemSearch extends BattleTypedSearch<'item'> {
 			return [
 				['header', "Specific to " + speciesName],
 				...speciesSpecific,
-				...results,
+				...(this.sanctum ? results.filter(row => !speciesSpecific.includes(row)) : results),
 			];
 		}
 		return results;
@@ -1526,6 +1655,7 @@ class BattleMoveSearch extends BattleTypedSearch<'move'> {
 		return BattleMovedex;
 	}
 	getDefaultResults(): SearchRow[] {
+		if (this.sanctum) return this.sanctum.moves.map(id => ['move', id]);
 		let results: SearchRow[] = [];
 		results.push(['header', "Moves"]);
 		for (let id in BattleMovedex) {
@@ -1542,6 +1672,7 @@ class BattleMoveSearch extends BattleTypedSearch<'move'> {
 	}
 	private moveIsNotUseless(id: ID, species: Species, moves: string[], set: PokemonSet | null) {
 		const dex = this.dex;
+		const doubles = this.sanctum?.doubles ?? this.formatType === 'doubles';
 
 		let abilityid: ID = set ? toID(set.ability) : '' as ID;
 		const itemid: ID = set ? toID(set.item) : '' as ID;
@@ -1670,7 +1801,7 @@ class BattleMoveSearch extends BattleTypedSearch<'move'> {
 			return !moves.includes('mountaingale');
 		case 'icywind':
 			// Keldeo needs Hidden Power for Electric/Ghost
-			return species.baseSpecies === 'Keldeo' || this.formatType === 'doubles';
+			return species.baseSpecies === 'Keldeo' || doubles;
 		case 'infestation':
 			return moves.includes('stickyweb');
 		case 'irondefense':
@@ -1694,7 +1825,7 @@ class BattleMoveSearch extends BattleTypedSearch<'move'> {
 		case 'petaldance':
 			return abilityid === 'owntempo';
 		case 'phantomforce':
-			return (!moves.includes('poltergeist') && !moves.includes('shadowclaw')) || this.formatType === 'doubles';
+			return (!moves.includes('poltergeist') && !moves.includes('shadowclaw')) || doubles;
 		case 'poisonfang':
 			return species.types.includes('Poison') && !moves.includes('gunkshot') && !moves.includes('poisonjab');
 		case 'relicsong':
@@ -1720,7 +1851,7 @@ class BattleMoveSearch extends BattleTypedSearch<'move'> {
 		case 'steelwing':
 			return !moves.includes('ironhead');
 		case 'stompingtantrum':
-			return (!moves.includes('earthquake') && !moves.includes('drillrun')) || this.formatType === 'doubles';
+			return (!moves.includes('earthquake') && !moves.includes('drillrun')) || doubles;
 		case 'stunspore':
 			return !moves.includes('thunderwave');
 		case 'technoblast':
@@ -1735,11 +1866,11 @@ class BattleMoveSearch extends BattleTypedSearch<'move'> {
 			return species.baseStats.spe <= 100;
 		}
 
-		if (this.formatType === 'doubles' && BattleMoveSearch.GOOD_DOUBLES_MOVES.includes(id)) {
+		if (doubles && BattleMoveSearch.GOOD_DOUBLES_MOVES.includes(id)) {
 			return true;
 		}
 
-		const moveData = BattleMovedex[id];
+		const moveData = this.sanctum ? dex.moves.get(id) : BattleMovedex[id];
 		if (!moveData) return true;
 		if (moveData.category === 'Status') {
 			return BattleMoveSearch.GOOD_STATUS_MOVES.includes(id);
@@ -1776,6 +1907,12 @@ class BattleMoveSearch extends BattleTypedSearch<'move'> {
 		if (!this.species) return this.getDefaultResults();
 		const dex = this.dex;
 		let species = dex.species.get(this.species);
+		if (this.sanctum) {
+			const start = this.sanctumItemForme(species);
+			const context = this.set && {...this.set, shiny: !!this.set.shiny};
+			const moves = this.sanctum.moves.filter(id => this.sanctumCanLearn(start.id, id, context));
+			return this.groupMoves(species, moves, []);
+		}
 		const format = this.format;
 		const isHackmons = (format.includes('hackmons') || format.endsWith('bh'));
 		const isSTABmons = (format.includes('stabmons') || format === 'staaabmons');
@@ -1974,6 +2111,9 @@ class BattleMoveSearch extends BattleTypedSearch<'move'> {
 			}
 		}
 
+		return this.groupMoves(species, moves, sketchMoves);
+	}
+	private groupMoves(species: Species, moves: string[], sketchMoves: string[]) {
 		moves.sort();
 		sketchMoves.sort();
 
@@ -2016,7 +2156,7 @@ class BattleMoveSearch extends BattleTypedSearch<'move'> {
 				if (move.category !== value) return false;
 				break;
 			case 'pokemon':
-				if (!this.canLearn(value as ID, move.id)) return false;
+				if (!this.canLearn(value as ID, this.sanctum ? row[1] : move.id)) return false;
 				break;
 			}
 		}
@@ -2093,6 +2233,8 @@ class BattleTypeSearch extends BattleTypedSearch<'type'> {
 		return window.BattleTypeChart;
 	}
 	getDefaultResults(): SearchRow[] {
+		const types: string[] | undefined = this.sanctum && BattleTeambuilderTable.gen9sanctified.teraTypes;
+		if (types) return types.map(type => ['type', toID(type)]);
 		const results: SearchRow[] = [];
 		for (let id in window.BattleTypeChart) {
 			results.push(['type', id as ID]);

@@ -170,21 +170,20 @@
 	color: #000000;
 	font-size: 10pt;
 }
-.utilichart .pokemonnamecol {
-	padding-top: 6px;
-	height: 23px;
+.utilichart .pokemonnamecol,
+.utilichart .shortpokemonnamecol {
+	padding-top: 0;
+	height: 30px;
+	align-content: center;
 	width: 127px;
 	color: #000000;
 	font-size: 10pt;
-	white-space: nowrap;
+	line-height: 14px;
+	overflow-wrap: anywhere;
+	overflow: hidden;
 }
 .utilichart .shortpokemonnamecol {
-	padding-top: 6px;
-	height: 23px;
 	width: 118px;
-	color: #000000;
-	font-size: 10pt;
-	white-space: nowrap;
 }
 .utilichart .movenamecol {
 	padding-top: 6px;

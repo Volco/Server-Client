@@ -602,7 +602,7 @@ Storage.compareTeams = function (serverTeam, localTeam) {
 	// teambuilder since they may want that old version around. just go ahead and edit the name
 	var mons = serverTeam.team.split(',');
 	var matches = 0;
-	var otherMons = Storage.unpackTeam(localTeam.team);
+	var otherMons = Storage.unpackTeam(localTeam.team, localTeam.format);
 	for (var i = 0; i < mons.length; i++) {
 		for (var j = 0; j < otherMons.length; j++) {
 			if (toID(otherMons[j].species) === toID(mons[i])) {
@@ -1000,9 +1000,11 @@ Storage.fastUnpackTeam = function (buf) {
 	return team;
 };
 
-Storage.unpackTeam = function (buf) {
+Storage.unpackTeam = function (buf, format) {
 	if (!buf) return [];
 
+	var rules = Dex.getSanctumRules(format);
+	var dex = rules ? Dex.mod('gen9sanctified') : Dex;
 	var team = [];
 	var i = 0, j = 0;
 
@@ -1017,26 +1019,27 @@ Storage.unpackTeam = function (buf) {
 
 		// species
 		j = buf.indexOf('|', i);
-		set.species = Dex.species.get(buf.substring(i, j)).name || set.name;
+		set.species = dex.species.get(buf.substring(i, j) || (rules ? set.name : '')).name || set.name;
 		i = j + 1;
 
 		// item
 		j = buf.indexOf('|', i);
-		set.item = Dex.items.get(buf.substring(i, j)).name;
+		set.item = dex.items.get(buf.substring(i, j)).name;
 		i = j + 1;
 
 		// ability
 		j = buf.indexOf('|', i);
-		var ability = Dex.abilities.get(buf.substring(i, j)).name;
-		var species = Dex.species.get(set.species);
+		var ability = dex.abilities.get(buf.substring(i, j)).name;
+		var species = dex.species.get(set.species);
 		set.ability = (species.abilities && ability in {'':1, 0:1, 1:1, H:1} ? species.abilities[ability || '0'] : ability);
 		i = j + 1;
 
 		// moves
 		j = buf.indexOf('|', i);
 		set.moves = buf.substring(i, j).split(',').map(function (moveid) {
-			return Dex.moves.get(moveid).name;
+			return dex.moves.get(moveid).name;
 		});
+		if (rules && !ability) set.ability = Dex.getSanctumDefaultAbility(species, set, rules);
 		i = j + 1;
 
 		// nature
@@ -1110,6 +1113,10 @@ Storage.unpackTeam = function (buf) {
 			set.gigantamax = !!misc[3];
 			set.dynamaxLevel = (misc[4] ? Number(misc[4]) : 10);
 			set.teraType = misc[5];
+			if (rules && set.teraType) {
+				if (rules.tera) set.teraType = Dex.getSanctumTera(set, rules.hackmons).type;
+				else delete set.teraType;
+			}
 		}
 		if (j < 0) break;
 		i = j + 1;
@@ -1144,11 +1151,11 @@ Storage.packedTeamNames = function (buf) {
 	return team;
 };
 
-Storage.packedTeamIcons = function (buf) {
+Storage.packedTeamIcons = function (buf, format) {
 	if (!buf) return '<em>(empty team)</em>';
 
 	return this.packedTeamNames(buf).map(function (species) {
-		return '<span class="picon" style="' + Dex.getPokemonIcon(species) + ';float:left;overflow:visible"><span style="font-size:0px">' + toID(species) + '</span></span>';
+		return '<span class="picon" style="' + Dex.getPokemonIcon(species, false, format) + ';float:left;overflow:visible"><span style="font-size:0px">' + toID(species) + '</span></span>';
 	}).join('');
 };
 
@@ -1164,12 +1171,12 @@ Storage.getTeamIcons = function (team) {
 		// a packed team.
 		team.team = Storage.packTeam(Storage.activeSetList);
 		if ('teambuilder' in app.rooms) {
-			return Storage.packedTeamIcons(team.team);
+			return Storage.packedTeamIcons(team.team, team.format);
 		}
 		Storage.activeSetList = null;
-		team.iconCache = Storage.packedTeamIcons(team.team);
+		team.iconCache = Storage.packedTeamIcons(team.team, team.format);
 	} else if (!team.iconCache) {
-		team.iconCache = Storage.packedTeamIcons(team.team);
+		team.iconCache = Storage.packedTeamIcons(team.team, team.format);
 	}
 	return team.iconCache;
 };
@@ -1191,15 +1198,17 @@ Storage.getPackedTeam = function (team) {
 	return team.team;
 };
 
-Storage.importTeam = function (buffer, teams) {
+Storage.importTeam = function (buffer, teams, format) {
 	var text = buffer.split("\n");
 	var team = teams ? null : [];
 	var curSet = null;
+	var rules = Dex.getSanctumRules(format);
+	var dex = rules ? Dex.mod('gen9sanctified') : Dex;
 	if (teams === true) {
 		Storage.teams = [];
 		teams = Storage.teams;
-	} else if (text.length === 1 || (text.length === 2 && !text[1])) {
-		return Storage.unpackTeam(text[0]);
+	} else if ((!rules || text[0].includes('|')) && (text.length === 1 || (text.length === 2 && !text[1]))) {
+		return Storage.unpackTeam(text[0], format);
 	}
 	for (var i = 0; i < text.length; i++) {
 		var line = $.trim(text[i]);
@@ -1208,7 +1217,7 @@ Storage.importTeam = function (buffer, teams) {
 		} else if (line.substr(0, 3) === '===' && teams) {
 			team = [];
 			line = $.trim(line.substr(3, line.length - 6));
-			var format = 'gen9';
+			format = 'gen9';
 			var capacity = 6;
 			var bracketIndex = line.indexOf(']');
 			if (bracketIndex >= 0) {
@@ -1220,6 +1229,8 @@ Storage.importTeam = function (buffer, teams) {
 				}
 				line = $.trim(line.substr(bracketIndex + 1));
 			}
+			rules = Dex.getSanctumRules(format);
+			dex = rules ? Dex.mod('gen9sanctified') : Dex;
 			if (teams.length && typeof teams[teams.length - 1].team !== 'string') {
 				teams[teams.length - 1].team = Storage.packTeam(teams[teams.length - 1].team);
 			}
@@ -1262,11 +1273,11 @@ Storage.importTeam = function (buffer, teams) {
 			var parenIndex = line.lastIndexOf(' (');
 			if (line.substr(line.length - 1) === ')' && parenIndex !== -1) {
 				line = line.substr(0, line.length - 1);
-				curSet.species = Dex.species.get(line.substr(parenIndex + 2)).name;
+				curSet.species = dex.species.get(line.substr(parenIndex + 2)).name;
 				line = line.substr(0, parenIndex);
 				curSet.name = line;
 			} else {
-				curSet.species = Dex.species.get(line).name;
+				curSet.species = dex.species.get(line).name;
 				curSet.name = '';
 			}
 		} else if (line.substr(0, 7) === 'Trait: ') {
@@ -1290,8 +1301,10 @@ Storage.importTeam = function (buffer, teams) {
 			line = line.substr(14);
 			curSet.hpType = line;
 		} else if (line.substr(0, 11) === 'Tera Type: ') {
-			line = line.substr(11);
-			curSet.teraType = line;
+			if (!rules || rules.tera) {
+				curSet.teraType = line.substr(11);
+				if (rules) curSet.teraType = Dex.getSanctumTera(curSet, rules.hackmons).type;
+			}
 		} else if (line.substr(0, 15) === 'Dynamax Level: ') {
 			line = line.substr(15);
 			curSet.dynamaxLevel = +line;
@@ -1361,7 +1374,7 @@ Storage.exportAllTeams = function () {
 	for (var i = 0, len = Storage.teams.length; i < len; i++) {
 		var team = Storage.teams[i];
 		buf += '=== ' + (team.format ? '[' + team.format + (team.capacity === 24 ? '-box] ' : '] ') : '') + (team.folder ? '' + team.folder + '/' : '') + team.name + ' ===\n\n';
-		buf += Storage.exportTeam(team.team, team.gen);
+		buf += Storage.exportTeam(team.team, team.gen, false, team.format);
 		buf += '\n';
 	}
 	return buf;
@@ -1372,18 +1385,19 @@ Storage.exportFolder = function (folder) {
 		var team = Storage.teams[i];
 		if (team.folder + "/" === folder || team.format === folder) {
 			buf += '=== ' + (team.format ? '[' + team.format + (team.capacity === 24 ? '-box] ' : '] ') : '') + (team.folder ? '' + team.folder + '/' : '') + team.name + ' ===\n\n';
-			buf += Storage.exportTeam(team.team, team.gen);
+			buf += Storage.exportTeam(team.team, team.gen, false, team.format);
 			buf += '\n';
 		}
 	}
 	return buf;
 };
-Storage.exportTeam = function (team, gen, hidestats) {
+Storage.exportTeam = function (team, gen, hidestats, format) {
 	if (!team) return "";
 	if (typeof team === 'string') {
 		if (team.indexOf('\n') >= 0) return team;
-		team = Storage.unpackTeam(team);
+		team = Storage.unpackTeam(team, format);
 	}
+	var rules = Dex.getSanctumRules(format);
 	var text = '';
 	for (var i = 0; i < team.length; i++) {
 		var curSet = team[i];
@@ -1422,7 +1436,9 @@ Storage.exportTeam = function (team, gen, hidestats) {
 		if (curSet.gigantamax) {
 			text += 'Gigantamax: Yes  \n';
 		}
-		if (gen === 9) {
+		if (rules && rules.tera) {
+			text += 'Tera Type: ' + Dex.getSanctumTera(curSet, rules.hackmons).type + "  \n";
+		} else if (!rules && gen === 9) {
 			var species = Dex.species.get(curSet.species);
 			text += 'Tera Type: ' + (species.forceTeraType || curSet.teraType || species.types[0]) + "  \n";
 		}
@@ -1677,7 +1693,7 @@ Storage.nwLoadTeamFile = function (filename, localApp) {
 				name: line,
 				format: format,
 				gen: parseInt(format[3], 10) || 6,
-				team: Storage.packTeam(Storage.importTeam('' + data)),
+				team: Storage.packTeam(Storage.importTeam('' + data, false, format)),
 				capacity: capacity,
 				folder: folder,
 				iconCache: '',
@@ -1768,7 +1784,7 @@ Storage.nwSaveTeam = function (team) {
 		this.nwDeleteTeam(team);
 	}
 	team.filename = filename;
-	fs.writeFile(this.dir + 'Teams/' + filename, Storage.exportTeam(team.team, team.gen).replace(/\n/g, '\r\n'), function () {});
+	fs.writeFile(this.dir + 'Teams/' + filename, Storage.exportTeam(team.team, team.gen, false, team.format).replace(/\n/g, '\r\n'), function () {});
 };
 
 Storage.nwSaveTeams = function () {
@@ -1804,7 +1820,7 @@ Storage.nwDoSaveAllTeams = function () {
 		filename = $.trim(filename).replace(/[\\\/]+/g, '');
 
 		team.filename = filename;
-		fs.writeFile(this.dir + 'Teams/' + filename, Storage.exportTeam(team.team, team.gen).replace(/\n/g, '\r\n'), function () {});
+		fs.writeFile(this.dir + 'Teams/' + filename, Storage.exportTeam(team.team, team.gen, false, team.format).replace(/\n/g, '\r\n'), function () {});
 	}
 };
 
