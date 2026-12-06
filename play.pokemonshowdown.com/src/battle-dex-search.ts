@@ -39,6 +39,7 @@ class DexSearch {
 
 	typedSearch: BattleTypedSearch<SearchType> | null = null;
 	private bannedAbilities?: readonly ID[];
+	private bannedMegaStones?: Readonly<Record<string, boolean>>;
 
 	results: SearchRow[] | null = null;
 	exactMatch = false;
@@ -122,6 +123,8 @@ class DexSearch {
 		}
 		this.typedSearch = this.getTypedSearch(searchType, format, speciesOrSet);
 		this.bannedAbilities = searchType === 'ability' ? window.BattleTeambuilderTable?.bannedAbilities?.[format] : undefined;
+		this.bannedMegaStones = this.typedSearch?.searchType === 'item' ?
+			window.BattleTeambuilderTable?.bannedMegaStones?.[format]?.[this.typedSearch.species] : undefined;
 		if (this.typedSearch) this.dex = this.typedSearch.dex;
 	}
 
@@ -198,6 +201,7 @@ class DexSearch {
 	}
 	illegalLabel(id: ID) {
 		if (this.bannedAbilities?.includes(id)) return 'Banned';
+		if (this.bannedMegaStones?.[id]) return 'Mega form banned';
 		return this.typedSearch?.illegalReasons?.[id] || null;
 	}
 

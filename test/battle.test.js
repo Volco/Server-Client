@@ -63,6 +63,22 @@ describe('Ability picker', () => {
 	});
 });
 
+describe('Mega Stone picker', () => {
+	it('warns only for the banned holder, stone, and format combination', () => {
+		const table = {bannedMegaStones: {gen9sanctifiedou: {lucario: {lucarionitez: true}}}};
+		const context = {Dex, toID, window: {BattleTeambuilderTable: table}};
+		const script = require.resolve('../play.pokemonshowdown.com/js/battle-dex-search.js');
+		require('vm').runInNewContext(require('fs').readFileSync(script, 'utf8'), context);
+		const search = new context.DexSearch('item', 'gen9sanctifiedou', 'lucario');
+		assert.equal(search.illegalLabel('lucarionitez'), 'Mega form banned');
+		assert.equal(search.illegalLabel('leftovers'), null);
+		search.setType('item', 'gen9sanctifiedou', {species: 'Garchomp'});
+		assert.equal(search.illegalLabel('lucarionitez'), null);
+		search.setType('item', 'gen9sanctifiedubers', {species: 'Lucario'});
+		assert.equal(search.illegalLabel('lucarionitez'), null);
+	});
+});
+
 describe('Battle', () => {
 
 	it('should process a bunch of messages properly', () => {

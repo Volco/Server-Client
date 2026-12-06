@@ -398,13 +398,27 @@ console.log("DONE");
 process.stdout.write("Building `data/teambuilder-tables.js`... ");
 
 {
-	const BattleTeambuilderTable = {bannedAbilities: {}};
-	const sanctifiedAbilities = DawnDex.mod('gen9sanctified').abilities.all();
+	const BattleTeambuilderTable = {bannedAbilities: {}, bannedMegaStones: {}};
+	const sanctified = DawnDex.mod('gen9sanctified');
+	const megaStones = sanctified.items.all().filter(item => item.megaStone);
 	for (const format of DawnDex.formats.all()) {
 		if (format.mod !== 'gen9sanctified') continue;
 		const rules = DawnDex.formats.getRuleTable(format);
-		BattleTeambuilderTable.bannedAbilities[format.id] = sanctifiedAbilities
+		BattleTeambuilderTable.bannedAbilities[format.id] = sanctified.abilities.all()
 			.filter(ability => rules.isBanned('ability:' + ability.id)).map(ability => ability.id);
+		if (!rules.has('obtainableformes')) continue;
+		const bans = BattleTeambuilderTable.bannedMegaStones[format.id] = {};
+		for (const stone of megaStones) {
+			for (const [holder, target] of Object.entries(stone.megaStone)) {
+				const mega = sanctified.species.get(target);
+				if (!rules.isBannedSpecies(mega, sanctified.species.get(mega.baseSpecies))) continue;
+				// A set can name either the starting forme or its Mega Evolution.
+				for (const id of [toID(holder), mega.id]) {
+					if (!bans[id]) bans[id] = {};
+					bans[id][stone.id] = true;
+				}
+			}
+		}
 	}
 
 	let buf = '// DO NOT EDIT - automatically built with build-tools/build-indexes\n\n';
