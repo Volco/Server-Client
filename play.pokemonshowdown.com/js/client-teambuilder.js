@@ -3509,6 +3509,17 @@
 				species = this.curTeam.dex.species.get(species.battleOnly);
 			}
 			set.ability = species.abilities['0'];
+			var bans = window.BattleTeambuilderTable && BattleTeambuilderTable.bannedAbilities;
+			var bannedAbilities = bans && bans[this.curTeam.format];
+			if (bannedAbilities && bannedAbilities.includes(toID(set.ability))) {
+				set.ability = '';
+				for (var slot in species.abilities) {
+					if (slot === 'H' && species.unreleasedHidden === true) continue;
+					if (bannedAbilities.includes(toID(species.abilities[slot]))) continue;
+					set.ability = species.abilities[slot];
+					break;
+				}
+			}
 
 			set.moves = [];
 			set.evs = {};

@@ -398,7 +398,14 @@ console.log("DONE");
 process.stdout.write("Building `data/teambuilder-tables.js`... ");
 
 {
-	const BattleTeambuilderTable = {};
+	const BattleTeambuilderTable = {bannedAbilities: {}};
+	const sanctifiedAbilities = DawnDex.mod('gen9sanctified').abilities.all();
+	for (const format of DawnDex.formats.all()) {
+		if (format.mod !== 'gen9sanctified') continue;
+		const rules = DawnDex.formats.getRuleTable(format);
+		BattleTeambuilderTable.bannedAbilities[format.id] = sanctifiedAbilities
+			.filter(ability => rules.isBanned('ability:' + ability.id)).map(ability => ability.id);
+	}
 
 	let buf = '// DO NOT EDIT - automatically built with build-tools/build-indexes\n\n';
 	const GENS = [9, 8, 7, 6, 5, 4, 3, 2, 1];

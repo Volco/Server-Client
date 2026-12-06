@@ -18,6 +18,30 @@ describe('Mega formes', () => {
 		assert.equal(cat.isMega, true);
 		assert.equal(cat.battleOnly, 'Meowstic-F');
 	});
+
+	it('selects a starting ability allowed by the team format when adding a Mega', () => {
+		const base = new Species('garchomp', 'Garchomp', {abilities: {0: 'Sand Veil', H: 'Rough Skin'}});
+		const mega = new Species('garchompmegaz', 'Garchomp-Mega-Z', {
+			baseSpecies: 'Garchomp', forme: 'Mega-Z', abilities: {0: 'Levitate'}, requiredItem: 'Garchompite Z',
+		});
+		const ui = {extend: view => view};
+		const context = {
+			Room: ui, Popup: ui, jQuery: {}, toID,
+			BattleTeambuilderTable: {bannedAbilities: {gen9sanctifiedou: ['sandveil']}},
+		};
+		context.window = context;
+		const script = require.resolve('../play.pokemonshowdown.com/js/client-teambuilder.js');
+		require('vm').runInNewContext(require('fs').readFileSync(script, 'utf8'), context);
+		const species = new Map([[base.name, base], [mega.name, mega]]);
+		for (const [format, expected] of [['gen9sanctifiedou', 'Rough Skin'], ['gen9customgame', 'Sand Veil']]) {
+			const room = Object.assign(Object.create(context.TeambuilderRoom), {
+				curTeam: {format, dex: {species}}, curSet: {}, updateSetTop() {},
+			});
+			room.setPokemon(mega.name);
+			assert.equal(room.curSet.ability, expected);
+			assert.equal(room.curSet.item, 'Garchompite Z');
+		}
+	});
 });
 
 describe('Battle', () => {
