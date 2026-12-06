@@ -44,6 +44,25 @@ describe('Mega formes', () => {
 	});
 });
 
+describe('Ability picker', () => {
+	it('labels the same ability differently when the team format changes', () => {
+		const context = {
+			Dex, toID, BattleAbilities: {commander: {}, stormdrain: {}},
+			window: {BattleTeambuilderTable: {bannedAbilities: {gen9sanctifieddoubles: ['commander']}}},
+		};
+		const script = require.resolve('../play.pokemonshowdown.com/js/battle-dex-search.js');
+		require('vm').runInNewContext(require('fs').readFileSync(script, 'utf8'), context);
+		const search = new context.DexSearch('ability', 'gen9sanctifieddoubles');
+		search.find('');
+		assert.ok(search.results.some(([type, id]) => type === 'ability' && id === 'commander'));
+		assert.equal(search.illegalLabel('commander'), 'Banned');
+		assert.equal(search.illegalLabel('stormdrain'), null);
+		search.setType('ability', 'gen9sanctifiedou');
+		search.find('');
+		assert.equal(search.illegalLabel('commander'), null);
+	});
+});
+
 describe('Battle', () => {
 
 	it('should process a bunch of messages properly', () => {
