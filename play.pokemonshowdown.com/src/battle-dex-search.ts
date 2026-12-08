@@ -1052,6 +1052,25 @@ abstract class BattleTypedSearch<T extends SearchType> {
 		}
 		return species;
 	}
+	/** Use the ranked table for display, and the format catalog for membership. */
+	protected rankedSanctumRows(ranked: SearchRow[], allowed: string[], other: string): SearchRow[] {
+		const remaining = new Set(allowed);
+		const results: SearchRow[] = [];
+		let header: SearchRow | null = null;
+		for (const row of ranked) {
+			if (row[0] === 'header') {
+				header = row;
+			} else if (remaining.delete(row[1])) {
+				if (header) results.push(header);
+				header = null;
+				results.push(row);
+			}
+		}
+		// Some legal forms, such as Flying Golurk in BH, have no ranked entry.
+		if (remaining.size) results.push(['header', other]);
+		for (const id of Array.from(remaining).sort()) results.push([this.searchType, id as ID]);
+		return results;
+	}
 	getSanctifiedSpeciesPool(): {[id: string]: string} | undefined {
 		if (this.sanctum) return this.sanctum.pokemon;
 		const table = window.BattleTeambuilderTable?.gen9sanctified;
@@ -1185,13 +1204,8 @@ class BattlePokemonSearch extends BattleTypedSearch<'pokemon'> {
 		let table = BattleTeambuilderTable;
 		const pool = this.getSanctifiedSpeciesPool();
 		if (pool) {
-			const header = format === 'sanctifieddoubles' ? 'Sanctified Doubles' :
-				format === 'sanctifiedmonotype' ? 'Sanctified Monotype' : 'Pokémon';
-			const results: SearchRow[] = [['header', header]];
-			for (const id in pool) results.push(['pokemon', toID(id)]);
-			return results;
-		}
-		if ((format.endsWith('cap') || format.endsWith('caplc')) && dex.gen < 9) {
+			table = table.gen9sanctified;
+		} else if ((format.endsWith('cap') || format.endsWith('caplc')) && dex.gen < 9) {
 			table = table['gen' + dex.gen];
 		} else if (isVGCOrBS) {
 			table = table['gen' + dex.gen + 'vgc'];
@@ -1277,8 +1291,6 @@ class BattlePokemonSearch extends BattleTypedSearch<'pokemon'> {
 		} else if (this.formatType === 'vgc2025regiuu') {
 			table = table['gen9vgc2025regiuu'];
 		}
-		console.log('table.tierSet:');
-		console.log(table.tierSet);
 		if (!table.tierSet) {
 			table.tierSet = table.tiers.map((r: any) => {
 				if (typeof r === 'string') return ['pokemon', r];
@@ -1287,6 +1299,7 @@ class BattlePokemonSearch extends BattleTypedSearch<'pokemon'> {
 			table.tiers = null;
 		}
 		let tierSet: SearchRow[] = table.tierSet;
+		if (pool) return this.rankedSanctumRows(tierSet, Object.keys(pool), 'Other Pokémon');
 		let slices: {[k: string]: number} = table.formatSlices;
 		if (format.includes('35pokes')) {
 			tierSet = tierSet.slice(slices.Permitted);
@@ -1552,7 +1565,6 @@ class BattleItemSearch extends BattleTypedSearch<'item'> {
 		return BattleItems;
 	}
 	getDefaultResults(): SearchRow[] {
-		if (this.sanctum) return this.sanctum.items.map(id => ['item', id]);
 		let table = BattleTeambuilderTable;
 		if (this.formatType?.startsWith('bdsp')) {
 			table = table['gen8bdsp'];
@@ -1601,34 +1613,32 @@ class BattleItemSearch extends BattleTypedSearch<'item'> {
 		return table.itemSet;
 	}
 	getBaseResults(): SearchRow[] {
-		if (!this.species) return this.getDefaultResults();
-		const species = this.dex.species.get(this.species);
-		const speciesName = species.name;
 		let results = this.getDefaultResults();
-		if (this.sanctum && !this.sanctum.hackmons) {
-			const required = species.requiredItems?.map(toID);
-			const banned = window.BattleTeambuilderTable?.bannedMegaStones?.['gen9' + this.format]?.[species.id];
-			results = results.filter(([, id]) => {
-				if (banned?.[id] || (required?.length && !required.includes(id as ID))) return false;
-				if (id === 'zygardite' && species.baseSpecies === 'Zygarde' && this.set?.ability && toID(this.set.ability) !== 'powerconstruct') return false;
-				const target = this.dex.items.get(id).forcedForme;
-				return !target || this.dex.species.get(target).baseSpecies !== species.name || toID(target) in this.sanctum!.pokemon;
-			});
-		}
+		const species = this.species ? this.dex.species.get(this.species) : null;
 		const speciesSpecific: SearchRow[] = [];
-		for (const row of results) {
-			if (row[0] !== 'item') continue;
-			if (this.dex.items.get(row[1]).itemUser?.includes(speciesName)) {
-				speciesSpecific.push(row);
+		const sanctum = this.sanctum;
+		if (sanctum) {
+			const required = species?.requiredItems?.map(toID);
+			const banned = species && window.BattleTeambuilderTable?.bannedMegaStones?.['gen9' + this.format]?.[species.id];
+			const others: ID[] = [];
+			for (const id of sanctum.items) {
+				const item = this.dex.items.get(id);
+				if (species && !sanctum.hackmons) {
+					if (banned?.[id] || (required?.length && !required.includes(id))) continue;
+					if (id === 'zygardite' && species.baseSpecies === 'Zygarde' && this.set?.ability && toID(this.set.ability) !== 'powerconstruct') continue;
+					const target = item.forcedForme;
+					if (target && this.dex.species.get(target).baseSpecies === species.name && !(toID(target) in sanctum.pokemon)) continue;
+				}
+				if (species && item.itemUser?.includes(species.name)) speciesSpecific.push(['item', id]);
+				else others.push(id);
+			}
+			results = this.rankedSanctumRows(results, others, 'Other items');
+		} else if (species) {
+			for (const row of results) {
+				if (row[0] === 'item' && this.dex.items.get(row[1]).itemUser?.includes(species.name)) speciesSpecific.push(row);
 			}
 		}
-		if (speciesSpecific.length) {
-			return [
-				['header', "Specific to " + speciesName],
-				...speciesSpecific,
-				...(this.sanctum ? results.filter(row => !speciesSpecific.includes(row)) : results),
-			];
-		}
+		if (species && speciesSpecific.length) return [['header', 'Specific to ' + species.name], ...speciesSpecific, ...results];
 		return results;
 	}
 	filter(row: SearchRow, filters: string[][]) {

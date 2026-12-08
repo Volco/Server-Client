@@ -16,7 +16,7 @@ function picker(type, format, set) {
 		shellsmash: {}, abyssallure: {}, fakeout: {}, retinabeam: {}, rubbertongue: {}, holdhands: {}, helpinghand: {},
 		imprison: {}, transform: {}, sleeptalk: {}};
 	for (const id in moves) moves[id] = {id, name: id, type: 'Normal', category: 'Status', flags: {}, ...moves[id]};
-	const items = {buggem: {}, kingsrock: {}, charizarditex: {}};
+	const items = {buggem: {}, kingsrock: {}, charizarditex: {itemUser: ['charizard']}, leftovers: {}};
 	const abilities = {synchronize: {}, commander: {}, stormdrain: {}, battlebond: {}, torrent: {}, comatose: {}};
 	const data = (entries, overrides = {}) => ({get(id) {
 		id = toID(id); return {id, name: id, exists: !!entries[id], baseSpecies: id, abilities: {0: 'Storm Drain'},
@@ -28,9 +28,13 @@ function picker(type, format, set) {
 	const formatData = {pokemon: {mew: 'UU', smeargle: 'PU', charizardmegax: 'OU', magikarp: 'LC', greninja: 'OU'},
 		conflicts: format.endsWith('bh') ? {'move:transform': ['move:imprison'], 'move:imprison': ['move:transform'],
 			'ability:comatose': ['move:sleeptalk'], 'move:sleeptalk': ['ability:comatose']} : {},
-		items: ['buggem', 'charizarditex'], moves: Object.keys(moves).filter(m => !['abyssallure', 'batonpass'].includes(m)),
+		items: ['buggem', 'charizarditex', 'leftovers'], moves: Object.keys(moves).filter(m => !['abyssallure', 'batonpass'].includes(m)),
 		abilities: ['synchronize', 'stormdrain', 'battlebond', 'torrent', 'comatose'], doubles: format.endsWith('doubles'), hackmons: format.endsWith('bh')};
-	const table = {sanctumFormats: {[format]: formatData}, gen9sanctified: {learnsets: {}, overrideTier: {}},
+	const table = {sanctumFormats: {[format]: formatData}, gen9sanctified: {learnsets: {}, overrideTier: {},
+		tiers: [['header', 'Uber'], 'kyuremblack', ['header', 'OU'], 'charizardmegax', 'greninja', ['header', 'UU'], 'mew',
+			['header', 'PU'], 'smeargle', ['header', 'LC'], 'magikarp'],
+		items: [['header', 'Popular items'], 'leftovers', ['header', 'Items'], 'kingsrock',
+			['header', 'Pokémon-specific items'], 'charizarditex', ['header', 'Useless items'], 'buggem']},
 		sanctumLearnsets: {mew: {moves: ['strength', 'hiddenpowerice', 'helpinghand']}, smeargle: {moves: ['wipe', 'spore']},
 			greninja: {moves: ['rubbertongue'], abilities: {torrent: '0', battlebond: 'S'}}, greninjabond: {moves: []},
 			charizard: {moves: ['holdhands'], shinyOnly: ['holdhands']}, charizardmegax: {moves: [], starts: ['charizard']},
@@ -48,6 +52,16 @@ function picker(type, format, set) {
 const listed = (q, kind, id) => q.results.some(r => r[0] === kind && r[1] === id);
 
 describe('Sanctum search', () => {
+	it('shows legal Pokémon under their ranked tier headings when browsing', () => {
+		const q = picker('pokemon', 'gen9sanctifiedou'); q.find('');
+		assert.deepEqual(Array.from(q.results, r => r[1]),
+			['', 'OU', 'charizardmegax', 'greninja', 'UU', 'mew', 'PU', 'smeargle', 'LC', 'magikarp']);
+	});
+	it('shows only the holder’s items above the nonempty ranked item sections', () => {
+		const q = picker('item', 'gen9sanctifiedbh', 'charizard'); q.find('');
+		assert.deepEqual(Array.from(q.results, r => r[1]),
+			['Specific to charizard', 'charizarditex', 'Popular items', 'leftovers', 'Useless items', 'buggem']);
+	});
 	it('uses resolved pools, including Containment Zone, before the first exact lookup', () => {
 		const q = picker('pokemon', 'gen9thecontainmentzone');
 		q.find(''); assert.equal(q.dex.modid, 'gen9sanctified');
