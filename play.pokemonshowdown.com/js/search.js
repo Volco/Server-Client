@@ -351,6 +351,7 @@
 		buf += '</span> ';
 
 		// abilities
+		buf += '<span class="abilitycols">';
 		if (gen >= 3) {
 			var abilities = pokemon.abilities;
 			if (gen >= 5) {
@@ -381,6 +382,7 @@
 			buf += '<span class="col abilitycol"></span>';
 			buf += '<span class="col abilitycol"></span>';
 		}
+		buf += '</span>';
 
 		// base stats
 		var stats = pokemon.baseStats;
@@ -435,7 +437,7 @@
 		buf += '</span> ';
 
 		// abilities
-		buf += '<span style="float:left;min-height:26px">';
+		buf += '<span class="abilitycols">';
 		if (pokemon.abilities['1']) {
 			buf += '<span class="col twoabilitycol">';
 		} else {

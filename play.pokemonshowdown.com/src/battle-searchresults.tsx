@@ -81,18 +81,20 @@ class PSSearchResults extends preact.Component<{search: DexSearch}> {
 				)}
 			</span>
 
-			{search.dex.gen >= 3 && (pokemon.abilities['1'] ?
-				<span class="col twoabilitycol">{pokemon.abilities['0']}<br />{pokemon.abilities['1']}</span>
-			:
-				<span class="col abilitycol">{pokemon.abilities['0']}</span>
-			)}
-			{search.dex.gen >= 5 && (pokemon.abilities['S'] ?
-				<span class={`col twoabilitycol${pokemon.unreleasedHidden ? ' unreleasedhacol' : ''}`}>{pokemon.abilities['H'] || ''}<br />{pokemon.abilities['S']}</span>
-			: pokemon.abilities['H'] ?
-				<span class={`col abilitycol${pokemon.unreleasedHidden ? ' unreleasedhacol' : ''}`}>{pokemon.abilities['H']}</span>
-			:
-				<span class="col abilitycol"></span>
-			)}
+			<span className="abilitycols">
+				{search.dex.gen >= 3 && (pokemon.abilities['1'] ?
+					<span class="col twoabilitycol">{pokemon.abilities['0']}<br />{pokemon.abilities['1']}</span>
+				:
+					<span class="col abilitycol">{pokemon.abilities['0']}</span>
+				)}
+				{search.dex.gen >= 5 && (pokemon.abilities['S'] ?
+					<span class={`col twoabilitycol${pokemon.unreleasedHidden ? ' unreleasedhacol' : ''}`}>{pokemon.abilities['H'] || ''}<br />{pokemon.abilities['S']}</span>
+				: pokemon.abilities['H'] ?
+					<span class={`col abilitycol${pokemon.unreleasedHidden ? ' unreleasedhacol' : ''}`}>{pokemon.abilities['H']}</span>
+				:
+					<span class="col abilitycol"></span>
+				)}
+			</span>
 
 			<span class="col statcol"><em>HP</em><br />{stats.hp}</span>
 			<span class="col statcol"><em>Atk</em><br />{stats.atk}</span>

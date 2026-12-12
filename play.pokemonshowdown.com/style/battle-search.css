@@ -170,6 +170,10 @@
 	color: #000000;
 	font-size: 10pt;
 }
+.dexlist [data-entry^="ability|"] .namecol {
+	min-width: max-content;
+	padding-right: 8px;
+}
 .dexlist .pokemonnamecol {
 	padding-top: 6px;
 	height: 23px;
@@ -216,11 +220,17 @@
 .dexlist .typecol {
 	width: 70px;
 }
+.dexlist .abilitycols {
+	float: left;
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	column-gap: 4px;
+	width: 172px;
+}
 .dexlist .abilitycol {
 	padding-top: 8px;
 	height: 21px;
 	font-size: 8pt;
-	width: 86px;
 	text-align: center;
 	white-space: nowrap;
 }
@@ -228,7 +238,6 @@
 	padding-top: 1px;
 	height: 28px;
 	font-size: 8pt;
-	width: 86px;
 	text-align: center;
 	white-space: nowrap;
 }
@@ -286,6 +295,11 @@
 	height: 21px;
 	overflow: hidden;
 	color: #777777;
+}
+.dexlist .abilitydesccol {
+	display: block;
+	float: none;
+	width: auto;
 }
 .dexlist .movedesccol {
 	width: 284px;
