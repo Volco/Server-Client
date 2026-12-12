@@ -68,6 +68,32 @@ for (const [format, species, ability, move, item, expected] of [
 
 const mod = Dex.mod('gen9sanctified');
 const dex = client.Dex.mod('gen9sanctified');
+const zone = TeamValidator.get('gen9thecontainmentzone');
+const picker = new Search('pokemon', zone.format.id);
+for (const name of ['Gastrodon-East', 'Sawsbuck-Winter', 'Alcremie-Salted-Cream']) {
+	const form = mod.species.get(name);
+	const base = mod.species.get(form.baseSpecies);
+	const ability = form.abilities[0];
+	assert.equal(zone.validateSet(set(name, ability, 'Protect'), {}), null, name);
+	assert.ok(zone.validateSet(set(base.name, ability, 'Protect'), {}), base.name);
+	picker.find(name);
+	assert.equal(picker.results.find(row => row[0] === 'pokemon')?.[1], form.id, name);
+	assert.equal(picker.illegalLabel(form.id), null);
+	assert.equal(picker.illegalLabel(base.id), 'Illegal');
+	for (const query of ['', ability]) {
+		picker.find(query);
+		assert.ok(picker.results.some(row => row[1] === form.id), `${name}: ${query || 'browse'}`);
+		assert.ok(!picker.results.some(row => row[1] === base.id), base.name);
+	}
+}
+
+const ou = new Search('pokemon', 'gen9sanctifiedou');
+ou.find('Gastrodon');
+assert.ok(ou.results.some(row => row[1] === 'gastrodon'));
+assert.ok(!ou.results.some(row => row[1] === 'gastrodoneast'));
+ou.find('Tatsugiri-Mega');
+assert.equal(ou.results.find(row => row[0] === 'pokemon')[1], 'tatsugiricurlymega');
+
 for (const [kind, ids] of Object.entries({moves: ['lastrespects', 'lifedew', 'riftbreaker', 'poisontail', 'direclaw', 'punishment'],
 	items: ['shellbell', 'souldew', 'tatteredtale', 'galvantite']})) {
 	for (const id of ids) {

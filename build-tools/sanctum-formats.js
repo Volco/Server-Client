@@ -16,8 +16,12 @@ module.exports = function sanctumFormat(validator) {
 	const abilities = dex.abilities.all().filter(a => !validator.checkAbility(set, a, {})).map(a => a.id);
 	const moves = dex.moves.all().filter(m => (hackmons || !(m.isZ || m.isMax || m.id === 'turnlimit' || m.id === 'struggle')) &&
 		!validator.checkMove(set, m, {}) && available({moves: [m.name]})).map(m => dex.toID(m.name));
+	// A base-only ban can leave cosmetics legal even when they're defined only on the parent.
+	const variants = allSpecies.filter(p => p.cosmeticFormes && rules.isBannedSpecies(p, p))
+		.flatMap(p => p.cosmeticFormes.filter(name => !dex.data.Pokedex[dex.toID(name)]))
+		.map(name => dex.species.get(name)).filter(p => p.isCosmeticForme);
 	const pokemon = {};
-	for (const p of allSpecies) {
+	for (const p of allSpecies.concat(variants)) {
 		if (p.id.endsWith('gmax') || rules.isBannedSpecies(p, dex.species.get(p.baseSpecies)) || !available({species: p.name})) continue;
 		if (!hackmons) {
 			if (p.requiredItems && !p.requiredItems.some(i => items.includes(dex.toID(i)))) continue;

@@ -136,8 +136,8 @@ class DexSearch {
 			const rows: SearchRow[] = [];
 			for (let row of this.results) {
 				if (row[0] === 'pokemon') {
-					const alias = BattleAliases[row[1]];
-					if (alias) row = ['pokemon', toID(alias)];
+					const alias = this.getAlias(row[1]);
+					if (alias) row = ['pokemon', alias];
 					if (seen.has(row[1])) continue;
 					seen.add(row[1]);
 				}
@@ -245,6 +245,15 @@ class DexSearch {
 		return this.typedSearch?.getTier(species) || '';
 	}
 
+	private getAlias(id: string) {
+		if (!BattleAliases[id]) return;
+		const alias = toID(BattleAliases[id]);
+		// Don't replace a legal cosmetic form with its banned base (e.g. Gastrodon-East).
+		const pool = this.typedSearch?.searchType === 'pokemon' && this.typedSearch.sanctum?.pokemon;
+		if (pool && id in pool && !(alias in pool)) return;
+		return alias;
+	}
+
 	textSearch(query: string): SearchRow[] {
 		query = toID(query);
 
@@ -305,9 +314,10 @@ class DexSearch {
 		// higher priority. We'll do a normal pass through the index with
 		// the alias text before any other passes.
 		let queryAlias;
-		if (query in BattleAliases) {
-			if (['sub', 'tr'].includes(query) || toID(BattleAliases[query]).slice(0, query.length) !== query) {
-				queryAlias = toID(BattleAliases[query]);
+		const alias = this.getAlias(query);
+		if (alias) {
+			if (['sub', 'tr'].includes(query) || !alias.startsWith(query)) {
+				queryAlias = alias;
 				let aliasPassType: SearchPassType = (queryAlias === 'hiddenpower' ? 'exact' : 'normal');
 				searchPasses.unshift([aliasPassType, DexSearch.getClosest(queryAlias), queryAlias]);
 			}
@@ -437,6 +447,8 @@ class DexSearch {
 
 			// some aliases are substrings
 			if (queryAlias === id && query !== id) continue;
+			// Alias-only cosmetics have no standalone Pokédex entry outside their format's pool.
+			if (type === 'pokemon' && window.BattlePokedex && !(id in BattlePokedex) && !sanctum?.pokemon[id]) continue;
 			if (activeFilters?.length && !this.typedSearch!.filter([type, id], activeFilters)) continue;
 
 			if (searchType && searchTypeIndex !== typeIndex) {

@@ -41,6 +41,19 @@ function requireNoCache(pathSpec) {
 	return require(pathSpec);
 }
 
+// Include legal alias-only forms in both the search index and the ranked tier list.
+const TeamValidator = require(dawnPath + 'dist/sim/team-validator').TeamValidator;
+const sanctumFormat = require('./sanctum-formats');
+const sanctumFormats = {};
+for (const format of DawnDex.formats.all()) {
+	if (format.mod !== 'gen9sanctified') continue;
+	sanctumFormats[format.id] = sanctumFormat(TeamValidator.get(format.id));
+}
+const sanctifiedPokemon = [...new Set([
+	...Object.keys(DawnDex.mod('gen9sanctified').data.Pokedex),
+	...Object.values(sanctumFormats).flatMap(format => Object.keys(format.pokemon)),
+])].sort();
+
 /*********************************************************
  * Build search-index.js
  *********************************************************/
@@ -57,7 +70,7 @@ function requireNoCache(pathSpec) {
 	index = index.concat(Object.keys(Dex.data.TypeChart).map(x => toID(x) + ' type'));
 
 	// Gen 9 Sanctified
-	index = index.concat(Object.keys(DawnDex.mod('gen9sanctified').data.Pokedex).map(x => x + ' pokemon'));
+	index = index.concat(sanctifiedPokemon.map(x => x + ' pokemon'));
 	index = index.concat(Object.keys(DawnDex.mod('gen9sanctified').data.Moves).map(x => x + ' move'));
 	index = index.concat(Object.keys(DawnDex.mod('gen9sanctified').data.Items).map(x => x + ' item'));
 	index = index.concat(Object.keys(DawnDex.mod('gen9sanctified').data.Abilities).map(x => x + ' ability'));
@@ -392,21 +405,16 @@ console.log("DONE");
 process.stdout.write("Building `data/teambuilder-tables.js`... ");
 
 {
-	const TeamValidator = require(dawnPath + 'dist/sim/team-validator').TeamValidator;
-	const sanctumFormat = require('./sanctum-formats');
-	const BattleTeambuilderTable = {sanctumFormats: {}, bannedAbilities: {}, bannedMegaStones: {}};
+	const BattleTeambuilderTable = {sanctumFormats, bannedAbilities: {}, bannedMegaStones: {}};
 	BattleTeambuilderTable.sanctumLearnsets = require('./sanctum-learnsets')(TeamValidator.get('gen9sanctifiedag'));
 	const sanctified = DawnDex.mod('gen9sanctified');
 	const megaStones = sanctified.items.all().filter(item => item.megaStone);
-	for (const format of DawnDex.formats.all()) {
-		if (format.mod !== 'gen9sanctified') continue;
-		const validator = TeamValidator.get(format.id);
-		const rules = validator.ruleTable;
-		BattleTeambuilderTable.sanctumFormats[format.id] = sanctumFormat(validator);
-		BattleTeambuilderTable.bannedAbilities[format.id] = sanctified.abilities.all()
+	for (const formatid in sanctumFormats) {
+		const rules = TeamValidator.get(formatid).ruleTable;
+		BattleTeambuilderTable.bannedAbilities[formatid] = sanctified.abilities.all()
 			.filter(ability => rules.isBanned('ability:' + ability.id)).map(ability => ability.id);
 		if (!rules.has('obtainableformes')) continue;
-		const bans = BattleTeambuilderTable.bannedMegaStones[format.id] = {};
+		const bans = BattleTeambuilderTable.bannedMegaStones[formatid] = {};
 		for (const stone of megaStones) {
 			for (const [holder, target] of Object.entries(stone.megaStone)) {
 				const mega = sanctified.species.get(target);
@@ -473,7 +481,6 @@ process.stdout.write("Building `data/teambuilder-tables.js`... ");
 		})();
 		// process.stdout.write("" + gen + (isDoubles ? " doubles" : "") + "... ");
 		const pokemon = Object.keys(Dex.data.Pokedex);
-		const SanctifiedPokemon = Object.keys(DawnDex.mod('gen9sanctified').data.Pokedex);
 		const UniversalPokemon = Object.keys(DawnDex.mod('gen9universal').data.Pokedex);
 		const OmnifieldPokemon = Object.keys(DawnDex.mod('omnifield').data.Pokedex);
 		const EspionagePokemon = Object.keys(DawnDex.mod('gen9espionage').data.Pokedex);
@@ -486,7 +493,6 @@ process.stdout.write("Building `data/teambuilder-tables.js`... ");
 		const DaybreakPokemon = Object.keys(DawnDex.mod('gen7daybreak').data.Pokedex);
 		const UntamedPokemon = Object.keys(DawnDex.mod('gen8untamed').data.Pokedex);
 		pokemon.sort();
-		SanctifiedPokemon.sort();
 		UniversalPokemon.sort();
 		OmnifieldPokemon.sort();
 		EspionagePokemon.sort();
@@ -639,7 +645,7 @@ process.stdout.write("Building `data/teambuilder-tables.js`... ");
 			}
 		}
 
-		for (const id of SanctifiedPokemon) {
+		for (const id of sanctifiedPokemon) {
 			let species = null;
 			try {
 				species = DawnDex.mod('gen9sanctified').species.get(id);
