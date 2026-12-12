@@ -287,15 +287,10 @@ function toId() {
 
 			if (this.get('userid') !== userid) {
 				var self = this;
-				var query = this.getActionPHP() + '?act=getassertion&userid=' +
-				encodeURIComponent(toUserid(name)) +
-				//'&challengekeyid=' + encodeURIComponent(this.challstr.charAt(0)) +
-				'&challenge=' + encodeURIComponent(this.challstr);
-				$.post('https://play.pokemonshowdown.com/~~dawn/action.php', {
+				this.authRequest({
 					act: 'getassertion',
 					userid: userid,
-					challstr: this.challstr,
-					sid: 'hi',
+					challstr: this.challstr
 				}, function (data) {
 					self.finishRename(name, data);
 				});
@@ -303,14 +298,29 @@ function toId() {
 				app.send('/trn ' + name);
 			}
 		},
+		authRequest: function (data, callback) {
+			var dawn = location.origin === 'https://play.dawn-ps.com' && Config.server.id === 'dawn' &&
+				Config.server.host === 'server.dawn-ps.com' && Config.server.port === 443;
+			if (!dawn) data.sid = 'hi';
+			return $.ajax({
+				url: dawn ? '/dawn-auth' : 'https://play.pokemonshowdown.com/~~dawn/action.php',
+				type: 'POST', data: data, dataType: 'text', timeout: 12000, success: callback
+			}).fail(function () {
+				if (data.act === 'upkeep') {
+					app.user.loaded = true;
+					app.topbar.updateUserbar();
+				} else {
+					app.addPopupMessage(data.act === 'logout' ? 'Could not confirm logout. Please try again.' : 'Could not reach the login server. Please try again.');
+				}
+			});
+		},
 		passwordRename: function (name, password, special) {
 			var self = this;
-			$.post('https://play.pokemonshowdown.com/~~dawn/action.php', {
+			this.authRequest({
 				act: 'login',
 				name: name,
 				pass: password,
-				challstr: this.challstr,
-				sid: 'hi',
+				challstr: this.challstr
 			}, Storage.safeJSON(function (data) {
 				if (data && data.curuser && data.curuser.loggedin) {
 					// success!
@@ -329,29 +339,18 @@ function toId() {
 						special: special
 					});
 				}
-			}), 'text');
+			}));
 		},
 		challstr: '',
 		receiveChallstr: function (challstr) {
 			if (challstr) {
-				/**
-				 * Rename the user based on the `sid` and `showdown_username` cookies.
-				 * Specifically, if the user has a valid session, the user will be
-				 * renamed to the username associated with that session. If the user
-				 * does not have a valid session but does have a persistent username
-				 * (i.e. a `showdown_username` cookie), the user will be renamed to
-				 * that name; if that name is registered, the user will be required
-				 * to authenticate.
-				 *
-				 * See `finishRename` above for a list of events this can emit.
-				 */
 				this.challstr = challstr;
 				var self = this;
-				$.post('https://play.pokemonshowdown.com/~~dawn/action.php', {
+				this.authRequest({
 					act: 'upkeep',
-					challstr: this.challstr,
-					sid: 'hi',
+					challstr: this.challstr
 				}, Storage.safeJSON(function (data) {
+					if (self.challstr !== challstr) return;
 					self.loaded = true;
 					if (!data.username) {
 						app.topbar.updateUserbar();
@@ -368,21 +367,16 @@ function toId() {
 						});
 					}
 					self.finishRename(data.username, data.assertion);
-					console.log('Headers:', jqXHR.getAllResponseHeaders());
-				}), 'text');
+				}));
 			}
 		},
-		/**
-		 * Log out from the server (but remain connected as a guest).
-		 */
 		logout: function () {
-			postProxy(this.getActionPHP(), {
-				act: 'logout',
-				userid: this.get('userid')
+			this.authRequest({act: 'logout', userid: this.get('userid')}, function () {
+				app.user.set('registered', false);
+				app.send('/logout');
+				app.trigger('init:socketclosed', "You have been logged out and disconnected.<br /><br />If you wanted to change your name while staying connected, use the 'Change Name' button or the '/nick' command.", false);
+				app.socket.close();
 			});
-			app.send('/logout');
-			app.trigger('init:socketclosed', "You have been logged out and disconnected.<br /><br />If you wanted to change your name while staying connected, use the 'Change Name' button or the '/nick' command.", false);
-			app.socket.close();
 		},
 		setPersistentName: function (name) {
 			if (location.host !== Config.routes.client) return;
@@ -894,7 +888,7 @@ function toId() {
 				this.sendQueue.push(data);
 				return;
 			}
-			if (window.console && console.log) {
+			if (window.console && console.log && !/\|\/trn /i.test(data)) {
 				console.log('>> ' + data);
 			}
 			this.socket.send(data);

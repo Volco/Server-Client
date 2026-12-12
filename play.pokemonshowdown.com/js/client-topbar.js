@@ -878,7 +878,7 @@
 				buf += '<p class="error">' + BattleLog.escapeHTML(data.error) + '</p>';
 				if (data.error.indexOf('inappropriate') >= 0) {
 					// log out so we don't autologin to a bad name if we refresh
-					postProxy(app.user.getActionPHP(), {
+					app.user.authRequest({
 						act: 'logout',
 						userid: app.user.get('userid')
 					});
