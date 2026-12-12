@@ -878,10 +878,7 @@
 				buf += '<p class="error">' + BattleLog.escapeHTML(data.error) + '</p>';
 				if (data.error.indexOf('inappropriate') >= 0) {
 					// log out so we don't autologin to a bad name if we refresh
-					app.user.authRequest({
-						act: 'logout',
-						userid: app.user.get('userid')
-					});
+					app.user.forgetLogin();
 
 					buf += '<p>Keep in mind these rules:</p>';
 					buf += '<ol>';
@@ -1074,7 +1071,7 @@
 			} else {
 				buf += '<p><label class="label">Password: <input class="textbox autofocus" type="password" name="password" autocomplete="current-password" style="width:173px"><button type="button" name="showPassword" aria-label="Show password" style="float:right;margin:-21px 0 10px;padding: 2px 6px" class="button"><i class="fa fa-eye"></i></button></label></p>';
 				if (app.user.canSaveLogin && app.user.canSaveLogin()) {
-					buf += '<p><label><input type="checkbox" name="remember" /> Stay signed in (14 days)</label></p>';
+					buf += '<p><label><input type="checkbox" name="remember"' + (data.remember ? ' checked' : '') + ' /> Stay signed in (14 days)</label></p>';
 				}
 				buf += '<p class="buttonbar"><button type="submit" class="button"><strong>Log in</strong></button> <button type="button" name="close" class="button">Cancel</button></p>';
 			}

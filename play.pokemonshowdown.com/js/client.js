@@ -138,6 +138,52 @@ function toId() {
 		return false;
 	};
 
+	// IndexedDB can persist a non-exportable CryptoKey without turning it into a bearer token.
+	function loginStore(operation, value) {
+		return new window.Promise(function (resolve, reject) {
+			var request = window.indexedDB.open('dawn-login', 1);
+			request.onupgradeneeded = function () {
+				request.result.createObjectStore('device');
+			};
+			request.onerror = request.onblocked = reject;
+			request.onsuccess = function () {
+				var db = request.result;
+				try {
+					var tx = db.transaction('device', operation === 'read' ? 'readonly' : 'readwrite');
+					var store = tx.objectStore('device');
+					var read = store.get('current');
+					if (operation === 'save') store.put(value, 'current');
+					if (operation === 'forget') {
+						// Another tab may have signed in since we loaded this key.
+						read.onsuccess = function () {
+							if (read.result && read.result.key === value) store.clear();
+						};
+					}
+					tx.onabort = reject;
+					tx.oncomplete = function () { resolve(read.result); };
+				} catch (error) {
+					reject(error);
+				} finally {
+					db.close();
+				}
+			};
+		});
+	}
+	function base64(buffer) {
+		return window.btoa(String.fromCharCode.apply(null, new window.Uint8Array(buffer)));
+	}
+	function saveLogin(name) {
+		var subtle = window.crypto.subtle;
+		return subtle.generateKey({name: 'ECDSA', namedCurve: 'P-256'}, false, ['sign', 'verify']).then(function (pair) {
+			return subtle.exportKey('spki', pair.publicKey).then(function (buffer) {
+				var key = base64(buffer);
+				return loginStore('save', {name: name, key: key, privateKey: pair.privateKey}).then(function () {
+					return key;
+				});
+			});
+		});
+	}
+
 	var User = this.User = Backbone.Model.extend({
 		defaults: {
 			name: '',
@@ -237,7 +283,7 @@ function toId() {
 		 *   `login:noresponse`
 		 *     triggered if the login server did not return a response
 		 */
-		finishRename: function (name, assertion) {
+		finishRename: function (name, assertion, rememberKey) {
 			if (assertion.slice(0, 14).toLowerCase() === '<!doctype html') {
 				// some sort of MitM proxy; ignore it
 				var endIndex = assertion.indexOf('>');
@@ -259,7 +305,7 @@ function toId() {
 				app.addPopupMessage("Something is interfering with our connection to the login server.");
 			} else {
 				app.trigger('loggedin');
-				app.send('/trn ' + name + ',0,' + assertion);
+				app.send('/trn ' + name + ',0' + (rememberKey ? ':' + rememberKey : '') + ',' + assertion);
 			}
 		},
 		/**
@@ -300,35 +346,49 @@ function toId() {
 		},
 		canSaveLogin: function () {
 			return location.origin === 'https://play.dawn-ps.com' && Config.server.id === 'dawn' &&
-				Config.server.host === 'server.dawn-ps.com' && Config.server.port === 443;
+				Config.server.host === 'server.dawn-ps.com' && Config.server.port === 443 &&
+				!!(window.crypto && window.crypto.subtle && window.Promise);
 		},
-		authRequest: function (data, callback, remember) {
-			var dawn = this.canSaveLogin() && (data.act !== 'login' || remember);
-			if (!dawn) data.sid = 'hi';
+		authRequest: function (data, callback) {
+			data.sid = 'hi';
 			return $.ajax({
-				url: dawn ? '/dawn-auth' : 'https://play.pokemonshowdown.com/~~dawn/action.php',
+				url: 'https://play.pokemonshowdown.com/~~dawn/action.php',
 				type: 'POST', data: data, dataType: 'text', timeout: 12000, success: callback
 			}).fail(function () {
 				if (data.act === 'upkeep') {
 					app.user.loaded = true;
 					app.topbar.updateUserbar();
 				} else {
-					app.addPopupMessage(data.act === 'logout' ? 'Could not confirm logout. Please try again.' : 'Could not reach the login server. Please try again.');
+					app.addPopupMessage('Could not reach the login server. Please try again.');
 				}
 			});
 		},
 		passwordRename: function (name, password, special, remember) {
 			var self = this;
+			var challenge = this.challstr;
 			this.authRequest({
 				act: 'login',
 				name: name,
 				pass: password,
-				challstr: this.challstr
+				challstr: challenge
 			}, Storage.safeJSON(function (data) {
+				if (self.challstr !== challenge) return;
 				if (data && data.curuser && data.curuser.loggedin) {
-					// success!
 					self.set('registered', data.curuser);
-					self.finishRename(name, data.assertion);
+					if (!remember || !self.canSaveLogin()) {
+						self.forgetLogin();
+						self.finishRename(name, data.assertion);
+						return;
+					}
+					return saveLogin(name).then(function (key) {
+						if (self.challstr !== challenge) return;
+						self.loginKey = key;
+						self.finishRename(name, data.assertion, key);
+					}, function () {
+						if (self.challstr !== challenge) return;
+						self.finishRename(name, data.assertion);
+						app.addPopupMessage('This browser could not save your login. You can still play in this tab.');
+					});
 				} else {
 					if (special === '@gmail') {
 						try {
@@ -337,17 +397,68 @@ function toId() {
 					}
 					app.addPopup(LoginPasswordPopup, {
 						username: name,
-						error: remember ? 'Could not save this login. Try again with “Stay signed in” unchecked.' :
-							data.actionerror || data.error || 'Login failed. Please try again.',
+						remember: remember,
+						error: data.actionerror || data.error || 'Login failed. Please try again.',
 						special: special
 					});
 				}
-			}), remember);
+			}));
+		},
+		forgetLogin: function () {
+			if (!this.loginKey) return;
+			var key = this.loginKey;
+			this.loginKey = '';
+			return loginStore('forget', key).then(null, function () {
+				app.addPopupMessage('Could not clear the saved login. Clear site data for play.dawn-ps.com on this browser.');
+			});
+		},
+		restoreLogin: function (challstr) {
+			var self = this;
+			function ready() {
+				if (self.challstr !== challstr) return;
+				self.loaded = true;
+				app.topbar.updateUserbar();
+			}
+			return loginStore('read').then(function (device) {
+				if (self.challstr !== challstr) return;
+				if (!device) return ready();
+				self.loginKey = device.key;
+				if (/[\r\n|,;]/.test(device.name + device.key)) {
+					self.forgetLogin();
+					return ready();
+				}
+				var message = 'dawn-login-v1:' + toUserid(device.name) + ':' + challstr.split('|')[1];
+				var bytes = new window.TextEncoder().encode(message);
+				return window.crypto.subtle.sign({name: 'ECDSA', hash: 'SHA-256'}, device.privateKey, bytes).then(function (proof) {
+					if (self.challstr !== challstr) return;
+					app.send('/trn ' + device.name + ',0,restore:' + device.key + ':' + base64(proof));
+					self.restoreTimeout = setTimeout(ready, 10000);
+				});
+			}).then(null, ready);
+		},
+		sessionResult: function (result) {
+			clearTimeout(this.restoreTimeout);
+			if (result === 'restored') {
+				this.set('registered', {username: this.get('name'), userid: this.get('userid')});
+				app.trigger('loggedin');
+			} else if (result === 'invalid') {
+				this.forgetLogin();
+			} else if (result === 'unavailable') {
+				if (this.get('named')) {
+					this.forgetLogin();
+					app.addPopupMessage('You are logged in, but Dawn could not save this login.');
+				} else {
+					app.addPopupMessage('Dawn could not restore this login. Please log in again.');
+				}
+			}
+			this.loaded = true;
+			app.topbar.updateUserbar();
 		},
 		challstr: '',
 		receiveChallstr: function (challstr) {
 			if (challstr) {
 				this.challstr = challstr;
+				if (this.canSaveLogin()) return this.restoreLogin(challstr);
 				var self = this;
 				this.authRequest({
 					act: 'upkeep',
@@ -374,12 +485,20 @@ function toId() {
 			}
 		},
 		logout: function () {
-			this.authRequest({act: 'logout', userid: this.get('userid')}, function () {
+			function close() {
 				app.user.set('registered', false);
-				app.send('/logout');
 				app.trigger('init:socketclosed', "You have been logged out and disconnected.<br /><br />If you wanted to change your name while staying connected, use the 'Change Name' button or the '/nick' command.", false);
 				app.socket.close();
+			}
+			app.send('/logout');
+			var forgotten = this.forgetLogin();
+			if (!forgotten) return close();
+			// A queued /logout is dropped when its socket closes. Wait for the guest update.
+			var loggedOut = new window.Promise(function (resolve) {
+				app.user.once('change:named', resolve);
+				setTimeout(resolve, 4000);
 			});
+			return window.Promise.all([forgotten, loggedOut]).then(close);
 		},
 		setPersistentName: function (name) {
 			if (location.host !== Config.routes.client) return;
@@ -1114,6 +1233,10 @@ function toId() {
 				} else {
 					this.user.receiveChallstr(parts[1]);
 				}
+				break;
+
+			case 'dawnsession':
+				this.user.sessionResult(parts[1]);
 				break;
 
 			case 'formats':

@@ -1,23 +1,9 @@
 # Classic Dawn login
 
-Start the proxy **before rebuilding the client**. It needs Node 22.18+ and no npm packages. Run as the unprivileged service account, from the client checkout:
+Deploy and restart the **Dawn battle server first**, then rebuild the classic client. The server needs Node 22.18+ with `node:sqlite` and write access to `databases/`. It creates `databases/dawn-sessions.db` on first use. Keep this file private and outside the web root.
 
-```sh
-sudo install -d -m 700 -o "$(id -un)" /var/lib/dawn-auth
-node dawn-auth.cjs
-```
+The browser sends the password directly to Showdown whether or not **Stay signed in (14 days)** is checked. With the box checked, the browser creates a non-exportable signing key in IndexedDB. Dawn records the public key, account ID, verified account type and expiration only after it accepts the Showdown assertion. Guests, bots, system operators and accounts with a Showdown lock or ban cannot enroll.
 
-Keep the process running with your service manager. On the HTTPS host `play.dawn-ps.com`, proxy only the exact path below. For nginx, put the zone in `http` and the location in the HTTPS `server` block:
+On refresh, the browser signs a fresh challenge for that account and connection. Dawn checks the signature and runs its normal login and punishment checks. Restoring never extends the 14 days. Logging out clears the browser key and revokes that device on Dawn. Changing a Showdown password or logging out on another site does not revoke an independent Dawn login.
 
-```nginx
-limit_req_zone $binary_remote_addr zone=dawn_auth:10m rate=30r/m;
-
-location = /dawn-auth {
-    limit_req zone=dawn_auth burst=10 nodelay;
-    client_max_body_size 8k;
-    proxy_cache off;
-    proxy_pass http://127.0.0.1:8787;
-}
-```
-
-Keep request bodies and cookies out of logs. The proxy forwards credentials to Showdown over HTTPS and stores only the upstream session cookie, a hashed Dawn token and its expiry. Protect the database as a credential store. Refresh requests a fresh assertion. Logout revokes the Dawn token immediately. Showdown may end a session before the 14-day maximum.
+After both builds are live, verify a checked login survives refresh and logout returns to a guest on the next refresh. An unchecked login should last only for the connection. The client no longer calls `/dawn-auth`. Retire the old reverse proxy route and `dawn-auth.service` after rollout. Existing proxy sessions do not transfer; users sign in again once.
