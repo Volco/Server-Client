@@ -8,11 +8,11 @@ const scripts = ['src/battle-dex-data.ts', 'src/battle-dex.ts', 'src/battle-dex-
 });
 
 // Run the actual editor and storage code against a small resolved-catalog fixture.
-function client() {
+function client(config = {}) {
 	const standard = {abilities: ['hustle', 'zenmode', 'sheerforce', 'forecast', 'hydration'], items: ['dreamrelic'], tera: true};
 	const context = vm.createContext({
 		Room: {extend: view => view}, Popup: {extend: view => view},
-		Config: {hostURL: '/', routes: {client: 'example.org'}}, location: {}, document: {}, navigator: {userAgent: ''},
+		Config: {hostURL: '/', routes: {client: 'example.org'}, ...config}, location: {}, document: {}, navigator: {userAgent: ''},
 		localStorage: {getItem: () => null}, jQuery: Object.assign(() => ({css() {}, remove() {}}), {trim: s => s.trim()}),
 		BattleTeambuilderTable: {
 			sanctumFormats: {gen9thecontainmentzone: {...standard, tera: false}, gen9sanctifiedag: standard,
@@ -112,6 +112,16 @@ describe('Sanctum set editing', () => {
 		assert.deepEqual(room.curSet, {species: 'Gumbog-Banana', ability: 'Hydration', item: 'Dream Relic', moves: ['Protect']});
 		assert.ok(globalDex.getTeambuilderSprite(room.curSet, 9, room.curTeam.format).includes('/sprites/custom/gumbog-banana.png'));
 		assert.ok(globalDex.getPokemonIcon(room.curSet, false, room.curTeam.format).includes('/sprites/icons/gumbog-banana.png'));
+	});
+	it('uses installed icons for form names, then the base icon or a Poké Ball when artwork is missing', () => {
+		const overrides = require('../build-tools/custom-sprites')({
+			grotomplay: {baseSpecies: 'Grotom'}, skorielblackice: {baseSpecies: 'Skoriel'}, tectaur: {},
+		}, ['grotom-play.png', 'skoriel.png', 'tectaur.txt']);
+		const {globalDex} = client({customIcons: overrides, customSprites: overrides});
+		assert.ok(globalDex.getPokemonIcon('Grotom-Play').includes('/icons/grotom-play.png'));
+		assert.ok(globalDex.getPokemonIcon('Skoriel-Black-Ice').includes('/icons/skoriel.png'));
+		assert.equal(globalDex.getPokemonIcon('Tectaur'), globalDex.getPokemonIcon('pokeball'));
+		assert.ok(globalDex.getTeambuilderSprite({species: 'Tectaur'}).includes('/custom/substitute.png'));
 	});
 	it('exports the starting or forced Tera type only for Tera-enabled formats', () => {
 		for (const [species, expected] of [['Jigglypuff', 'Elastic'], ['Castform-Sunny', 'Normal'], ['Ogerpon-Wellspring', 'Water']]) {

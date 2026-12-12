@@ -828,7 +828,7 @@ const Dex = new class implements ModdedDex {
 		return num;
 	}
 
-	getPokemonIcon(pokemon: string | Pokemon | ServerPokemon | PokemonSet | null, facingLeft?: boolean, format?: string) {
+	getPokemonIcon(pokemon: string | Pokemon | ServerPokemon | PokemonSet | null, facingLeft?: boolean, format?: string): string {
 		if (pokemon === 'pokeball') {
 			return `background:transparent url(${Dex.resourcePrefix}sprites/pokemonicons-pokeball-sheet.png) no-repeat scroll -0px 4px`;
 		} else if (pokemon === 'pokeball-statused') {
@@ -870,13 +870,16 @@ const Dex = new class implements ModdedDex {
 				clean_id = 'unfezant-aevian-female';
 			} else if (id === 'unfezantaevian') {
 				clean_id = 'unfezant-aevian-male';
-			}
-			if (this.getSanctumRules(format)) {
+			} else if (Config.customIcons?.[id] === null) {
+				return this.getPokemonIcon('pokeball') + fainted;
+			} else if (Config.customIcons?.[id]) {
+				clean_id = Config.customIcons[id];
+			} else if (this.getSanctumRules(format)) {
 				const species = Dex.mod('gen9sanctified' as ID).species.get(id);
-				if (species.forme && species.num <= 0 && species.cosmeticFormes) clean_id = species.spriteid;
+				if (species.forme && species.num <= 0) clean_id = species.spriteid;
 			}
 
-			return `background:transparent url(${Config.hostURL}sprites/icons/${clean_id}.png) no-repeat scroll 0 0${fainted}; background-position: center;`;
+			return `background:transparent url(${Config.hostURL}sprites/icons/${clean_id}.png) no-repeat center / contain${fainted}`;
 		}
 		return `background:transparent url(${Dex.resourcePrefix}sprites/pokemonicons-sheet.png?v21) no-repeat scroll -${left}px -${top}px${fainted}`;
 	}
@@ -889,12 +892,13 @@ const Dex = new class implements ModdedDex {
 		if (pokemon.species && !spriteid) {
 			spriteid = species.spriteid || toID(pokemon.species);
 		}
-		// if it doesn't exist then add it so you don't get a broken image lol it's a custom client you can easily add the image
 		if (species.num <= 0 || species.name.includes('-Sanctified') || (species.id.endsWith('megag') || species.id.endsWith('megar')) || species.id.includes('aevian') || species.formeid == '-elastic' || species.formeid == '-clean') {
 			if (species.id === 'unfezantaevianf') {
 				spriteid = 'unfezant-aevian-female';
 			} else if (species.id === 'unfezantaevian') {
 				spriteid = 'unfezant-aevian-male';
+			} else if (Config.customSprites?.[id] !== undefined) {
+				spriteid = Config.customSprites[id] || 'substitute';
 			}
 			return {
 				spriteDir: 'sprites/custom', spriteid, x: 15, y: 15, isCustom: true,

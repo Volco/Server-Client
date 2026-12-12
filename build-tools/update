@@ -44,10 +44,19 @@ try {
 	version += ` (${head.slice(0, 8)}${head !== origin ? `/${origin.slice(0, 8)}` : ''})`;
 } catch (e) {}
 
+function spriteOverrides(folder) {
+	const dir = `play.pokemonshowdown.com/sprites/${folder}`;
+	const dex = 'play.pokemonshowdown.com/data/pokedex.json';
+	if (!fs.existsSync(dir) || !fs.existsSync(dex)) return;
+	return require('./custom-sprites')(require(path.resolve(dex)), fs.readdirSync(dir));
+}
+
 const routes = JSON.parse(fs.readFileSync('config/routes.json'));
 const autoconfigRegex = new RegExp(`${escapeRegex(AUTOCONFIG_START)}[^]+${escapeRegex(AUTOCONFIG_END)}`);
 const autoconfig = `${AUTOCONFIG_START}
 Config.version = ${JSON.stringify(version)};
+Config.customIcons = ${JSON.stringify(spriteOverrides('icons'))};
+Config.customSprites = ${JSON.stringify(spriteOverrides('custom'))};
 
 Config.routes = {
 	root: '${routes.root}',
