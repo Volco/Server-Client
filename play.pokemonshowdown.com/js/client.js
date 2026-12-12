@@ -298,9 +298,12 @@ function toId() {
 				app.send('/trn ' + name);
 			}
 		},
-		authRequest: function (data, callback) {
-			var dawn = location.origin === 'https://play.dawn-ps.com' && Config.server.id === 'dawn' &&
+		canSaveLogin: function () {
+			return location.origin === 'https://play.dawn-ps.com' && Config.server.id === 'dawn' &&
 				Config.server.host === 'server.dawn-ps.com' && Config.server.port === 443;
+		},
+		authRequest: function (data, callback, remember) {
+			var dawn = this.canSaveLogin() && (data.act !== 'login' || remember);
 			if (!dawn) data.sid = 'hi';
 			return $.ajax({
 				url: dawn ? '/dawn-auth' : 'https://play.pokemonshowdown.com/~~dawn/action.php',
@@ -314,7 +317,7 @@ function toId() {
 				}
 			});
 		},
-		passwordRename: function (name, password, special) {
+		passwordRename: function (name, password, special, remember) {
 			var self = this;
 			this.authRequest({
 				act: 'login',
@@ -327,7 +330,6 @@ function toId() {
 					self.set('registered', data.curuser);
 					self.finishRename(name, data.assertion);
 				} else {
-					// wrong password
 					if (special === '@gmail') {
 						try {
 							gapi.auth2.getAuthInstance().signOut(); // eslint-disable-line no-undef
@@ -335,11 +337,12 @@ function toId() {
 					}
 					app.addPopup(LoginPasswordPopup, {
 						username: name,
-						error: data.error || 'Wrong password.',
+						error: remember ? 'Could not save this login. Try again with “Stay signed in” unchecked.' :
+							data.actionerror || data.error || 'Login failed. Please try again.',
 						special: special
 					});
 				}
-			}));
+			}), remember);
 		},
 		challstr: '',
 		receiveChallstr: function (challstr) {
