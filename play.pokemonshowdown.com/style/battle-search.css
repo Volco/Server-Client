@@ -263,6 +263,9 @@
 	color: #22AA22;
 	border-radius: 4px;
 }
+.dexlist .filtercol + .illegalcol {
+	margin-left: 4px;
+}
 .dexlist .typecol img {
 	opacity: 0.6;
 	margin-right: 1px;

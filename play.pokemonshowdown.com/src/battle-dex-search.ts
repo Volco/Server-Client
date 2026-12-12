@@ -74,7 +74,7 @@ class DexSearch {
 		article: 9,
 	};
 	static typeName = {
-		pokemon: 'Pok&eacute;mon',
+		pokemon: 'Pokémon',
 		type: 'Type',
 		tier: 'Tiers',
 		move: 'Moves',
@@ -157,7 +157,7 @@ class DexSearch {
 			this.sortCol = null;
 		}
 		this.typedSearch = this.getTypedSearch(searchType, format, speciesOrSet);
-		this.bannedAbilities = searchType === 'ability' ? window.BattleTeambuilderTable?.bannedAbilities?.[format] : undefined;
+		this.bannedAbilities = window.BattleTeambuilderTable?.bannedAbilities?.[format];
 		this.bannedMegaStones = this.typedSearch?.searchType === 'item' ?
 			window.BattleTeambuilderTable?.bannedMegaStones?.[format]?.[this.typedSearch.species] : undefined;
 		if (this.typedSearch) this.dex = this.typedSearch.dex;
@@ -234,8 +234,9 @@ class DexSearch {
 		}
 		return null;
 	}
-	illegalLabel(id: ID) {
-		if (this.bannedAbilities?.includes(id)) return 'Banned';
+	illegalLabel(id: ID, type: string | undefined = this.typedSearch?.searchType) {
+		if (type === 'ability' && this.bannedAbilities?.includes(id)) return 'Banned';
+		if (type !== this.typedSearch?.searchType) return null;
 		if (this.bannedMegaStones?.[id]) return 'Mega form banned';
 		return this.typedSearch?.illegalReasons?.[id] || null;
 	}
@@ -350,6 +351,7 @@ class DexSearch {
 		let instafilterSort = [0, 1, 2, 5, 4, 3, 6, 7, 8];
 		let illegal = this.typedSearch?.illegalReasons;
 		const sanctum = this.typedSearch?.sanctum;
+		const abilityFilters = this.typedSearch?.sanctumAbilityFilters;
 		const sanctumTypes: ID[] | undefined = sanctum && BattleTeambuilderTable.gen9sanctified.teraTypes?.map(toID);
 		const activeFilters = sanctum ? this.filters :
 			searchType === 'pokemon' && /monotype|monothreat/.test(this.typedSearch!.format) ? this.filters?.filter(([type]) => type === 'type') : null;
@@ -438,8 +440,13 @@ class DexSearch {
 			if (activeFilters?.length && !this.typedSearch!.filter([type, id], activeFilters)) continue;
 
 			if (searchType && searchTypeIndex !== typeIndex) {
-				if (sanctum && ((type === 'move' && !sanctum.moves.includes(id)) || (type === 'ability' && !sanctum.abilities.includes(id)) ||
+				if (sanctum && ((type === 'move' && !sanctum.moves.includes(id)) || (type === 'ability' && !abilityFilters?.includes(id)) ||
 					(type === 'type' && sanctumTypes && !sanctumTypes.includes(id)))) continue;
+				// Keep the first selectable row and preview on Blaze, not Blaze Kick.
+				if (sanctum && type === 'ability' && id === query) {
+					topbufIndex = typeIndex;
+					instafilterSort[typeIndex] = 0;
+				}
 				// This is a filter, set it as an instafilter candidate
 				if (!instafilter || instafilterSort[typeIndex] < instafilterSort[instafilter[2]]) {
 					instafilter = [type, id, typeIndex];
@@ -509,7 +516,8 @@ class DexSearch {
 			(searchType === 'move' && ['type', 'category', 'pokemon'].includes(fType)))) {
 			const value = fType === 'type' || fType === 'category' ? fId.charAt(0).toUpperCase() + fId.slice(1) : fId;
 			const rows = this.typedSearch.getResults([...(this.filters || []), [fType, value]]);
-			return [['header', `${value} ${DexSearch.typeName[searchType]}`], ...rows.filter(row => row[0] === searchType && !illegal?.[row[1]])];
+			const label = fType === 'ability' ? this.dex.abilities.get(fId).name : value;
+			return [['header', `${label} ${DexSearch.typeName[searchType]}`], ...rows.filter(row => row[0] === searchType && !illegal?.[row[1]])];
 		}
 		if (searchType === 'pokemon') {
 			switch (fType) {
@@ -584,6 +592,7 @@ class DexSearch {
 abstract class BattleTypedSearch<T extends SearchType> {
 	searchType: T;
 	sanctum?: SanctumFormatSearchData;
+	sanctumAbilityFilters?: SanctumFormatSearchData['abilities'];
 	protected sanctumMoves?: Set<ID>;
 	/**
 	 * Dex for the mod/generation to search.
@@ -636,6 +645,9 @@ abstract class BattleTypedSearch<T extends SearchType> {
 		const original_format = format;
 		this.sanctum = window.BattleTeambuilderTable?.sanctumFormats?.[format];
 		if (this.sanctum) this.sanctumMoves = new Set(this.sanctum.moves);
+		if (this.sanctum && searchType === 'pokemon') {
+			this.sanctumAbilityFilters = BattleTeambuilderTable.gen9sanctified.abilityFilters ?? this.sanctum.abilities;
+		}
 
 		if (format.slice(0, 3) === 'gen') {
 			const gen = (Number(format.charAt(3)) || 6);
@@ -1421,8 +1433,11 @@ class BattlePokemonSearch extends BattleTypedSearch<'pokemon'> {
 			case 'ability':
 				if (this.sanctum) {
 					const id = toID(value);
-					if (!this.sanctum.abilities.includes(id)) return false;
-					if (!this.sanctum.hackmons && !this.sanctumEntry(species.id)?.abilities?.[id]) return false;
+					if (this.sanctum.hackmons && this.sanctum.abilities.includes(id)) break;
+					// Search both sides of a transformation without offering the gained ability on the set.
+					const entry = this.sanctumEntry(species.id);
+					if (entry?.abilities?.[id]) break;
+					if (!entry?.starts || !Dex.hasAbility(species, this.dex.abilities.get(id).name)) return false;
 				} else if (!Dex.hasAbility(species, value)) return false;
 				break;
 			case 'move':
@@ -1463,7 +1478,7 @@ class BattleAbilitySearch extends BattleTypedSearch<'ability'> {
 		return BattleAbilities;
 	}
 	getDefaultResults(): SearchRow[] {
-		if (this.sanctum) return this.sanctum.abilities.map(id => ['ability', id]);
+		if (this.sanctum) return (this.sanctumAbilityFilters ?? this.sanctum.abilities).map(id => ['ability', id]);
 		const results: SearchRow[] = [];
 		for (let id in BattleAbilities) {
 			results.push(['ability', id as ID]);

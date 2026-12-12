@@ -308,12 +308,13 @@ class PSSearchResults extends preact.Component<{search: DexSearch}> {
 			matchEnd = row[3]!;
 		}
 
-		let errorMessage: preact.ComponentChild = null;
+		let errorMessage: preact.ComponentChildren = null;
 		let label;
 		if ((label = search.filterLabel(type))) { // tslint:disable-line
 			errorMessage = <span class="col filtercol"><em>{label}</em></span>;
-		} else if ((label = search.illegalLabel(id as ID))) { // tslint:disable-line
-			errorMessage = <span class="col illegalcol"><em>{label}</em></span>;
+		}
+		if ((label = search.illegalLabel(id as ID, type))) { // tslint:disable-line
+			errorMessage = [errorMessage, <span class="col illegalcol"><em>{label}</em></span>];
 		}
 
 		switch (type) {

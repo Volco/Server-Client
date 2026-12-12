@@ -1005,6 +1005,8 @@ process.stdout.write("Building `data/teambuilder-tables.js`... ");
 			BattleTeambuilderTable['gen9sanctified'].learnsets = {};
 			BattleTeambuilderTable['gen9sanctified'].items = items;
 			BattleTeambuilderTable['gen9sanctified'].tiers = tiers;
+			// Pokémon filters also cover banned abilities and abilities gained in battle.
+			BattleTeambuilderTable['gen9sanctified'].abilityFilters = sanctified.abilities.all().map(a => a.id).sort();
 			BattleTeambuilderTable['gen9sanctified'].doublesPokemon = BattleTeambuilderTable.sanctumFormats.gen9sanctifieddoubles.pokemon;
 			BattleTeambuilderTable['gen9sanctified'].monotypePokemon = BattleTeambuilderTable.sanctumFormats.gen9sanctifiedmonotype.pokemon;
 			BattleTeambuilderTable['gen9sanctified'].overrideTier = overrideTier;

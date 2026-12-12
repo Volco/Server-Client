@@ -9,37 +9,49 @@ function picker(type, format, set) {
 	const mons = {
 		mew: {types: ['Psychic'], abilities: {0: 'Synchronize'}}, magikarp: {types: ['Water']},
 		charizard: {types: ['Fire', 'Flying']}, charizardmegax: {types: ['Fire', 'Dragon'], battleOnly: 'Charizard', isMega: true},
+		garchomp: {abilities: {0: 'Sand Veil', H: 'Rough Skin'}},
+		garchompmega: {battleOnly: 'Garchomp', isMega: true, abilities: {0: 'Tough Claws'}},
 		greninja: {}, greninjabond: {}, smeargle: {}, kyuremblack: {},
 		gumbog: {cosmeticFormes: ['Gumbog-Banana']}, gumbogbanana: {name: 'Gumbog-Banana', baseSpecies: 'Gumbog'},
 	};
 	const moves = {batonpass: {}, rockclimb: {}, strength: {}, wipe: {}, hiddenpowerice: {}, spore: {},
 		shellsmash: {}, abyssallure: {}, fakeout: {}, retinabeam: {}, rubbertongue: {}, holdhands: {}, helpinghand: {},
-		imprison: {}, transform: {}, sleeptalk: {}};
+		imprison: {}, transform: {}, sleeptalk: {}, blazekick: {}};
 	for (const id in moves) moves[id] = {id, name: id, type: 'Normal', category: 'Status', flags: {}, ...moves[id]};
 	const items = {buggem: {}, kingsrock: {}, charizarditex: {itemUser: ['charizard']}, leftovers: {}};
-	const abilities = {synchronize: {}, commander: {}, stormdrain: {}, battlebond: {}, torrent: {}, comatose: {}};
+	const abilities = {synchronize: {}, commander: {}, stormdrain: {}, battlebond: {}, torrent: {}, comatose: {},
+		sandveil: {name: 'Sand Veil'}, roughskin: {name: 'Rough Skin'}, toughclaws: {name: 'Tough Claws'},
+		blaze: {name: 'Blaze'}, specialorder: {name: 'Special Order'}, foreignability: {}};
 	const data = (entries, overrides = {}) => ({get(id) {
 		id = toID(id); return {id, name: id, exists: !!entries[id], baseSpecies: id, abilities: {0: 'Storm Drain'},
 			types: [], baseStats: {hp: 100}, flags: {}, ...entries[id], ...overrides[id]};
 	}});
 	const mod = {gen: 9, modid: 'gen9sanctified', species: data(mons), moves: data(moves, {strength: {type: 'Fighting'}}),
 		items: data(items), abilities: data(abilities)};
-	const dex = {...mod, modid: 'gen9', mod: () => mod, forGen: () => dex};
-	const formatData = {pokemon: {mew: 'UU', smeargle: 'PU', charizardmegax: 'OU', magikarp: 'LC', greninja: 'OU'},
+	const dex = {...mod, modid: 'gen9', mod: () => mod, forGen: () => dex,
+		hasAbility: (species, ability) => Object.values(species.abilities).includes(ability)};
+	const formatData = {pokemon: {mew: 'UU', smeargle: 'PU', charizardmegax: 'OU', magikarp: 'LC', greninja: 'OU',
+		garchomp: 'UUBL', garchompmega: 'UUBL'},
 		conflicts: format.endsWith('bh') ? {'move:transform': ['move:imprison'], 'move:imprison': ['move:transform'],
 			'ability:comatose': ['move:sleeptalk'], 'move:sleeptalk': ['ability:comatose']} : {},
 		items: ['buggem', 'charizarditex', 'leftovers'], moves: Object.keys(moves).filter(m => !['abyssallure', 'batonpass'].includes(m)),
-		abilities: ['synchronize', 'stormdrain', 'battlebond', 'torrent', 'comatose'], doubles: format.endsWith('doubles'), hackmons: format.endsWith('bh')};
+		abilities: ['synchronize', 'stormdrain', 'battlebond', 'torrent', 'comatose', 'toughclaws', 'roughskin', 'blaze'],
+		doubles: format.endsWith('doubles'), hackmons: format.endsWith('bh')};
 	const table = {sanctumFormats: {[format]: formatData}, gen9sanctified: {learnsets: {}, overrideTier: {},
-		tiers: [['header', 'Uber'], 'kyuremblack', ['header', 'OU'], 'charizardmegax', 'greninja', ['header', 'UU'], 'mew',
+		abilityFilters: Object.keys(abilities).filter(id => id !== 'foreignability').sort(),
+		tiers: [['header', 'Uber'], 'kyuremblack', ['header', 'OU'], 'charizardmegax', 'greninja',
+			['header', 'UUBL'], 'garchomp', 'garchompmega', ['header', 'UU'], 'mew',
 			['header', 'PU'], 'smeargle', ['header', 'LC'], 'magikarp'],
 		items: [['header', 'Popular items'], 'leftovers', ['header', 'Items'], 'kingsrock',
 			['header', 'Pokémon-specific items'], 'charizarditex', ['header', 'Useless items'], 'buggem']},
 		sanctumLearnsets: {mew: {moves: ['strength', 'hiddenpowerice', 'helpinghand']}, smeargle: {moves: ['wipe', 'spore']},
 			greninja: {moves: ['rubbertongue'], abilities: {torrent: '0', battlebond: 'S'}}, greninjabond: {moves: []},
-			charizard: {moves: ['holdhands'], shinyOnly: ['holdhands']}, charizardmegax: {moves: [], starts: ['charizard']},
+			charizard: {moves: ['holdhands'], shinyOnly: ['holdhands']},
+			charizardmegax: {moves: [], starts: ['charizard'], abilities: {blaze: '0'}},
+			garchomp: {moves: [], abilities: {sandveil: '0', roughskin: 'H'}},
+			garchompmega: {moves: [], starts: ['garchomp'], abilities: {sandveil: '0', roughskin: 'H'}},
 			gumbog: {moves: ['wipe']}},
-		bannedAbilities: {[format]: ['commander']}, bannedMegaStones: {[format]: {charizard: {charizarditex: true}}}};
+		bannedAbilities: {[format]: ['commander', 'sandveil']}, bannedMegaStones: {[format]: {charizard: {charizarditex: true}}}};
 	const index = Object.entries({pokemon: mons, move: moves, type: {fighting: {}, normal: {}}, ability: abilities, item: items})
 		.flatMap(([kind, rows]) => Object.keys(rows).map(id => [id, kind])).sort((a, b) => a[0].localeCompare(b[0]));
 	const context = {Dex: dex, toID, BattleTeambuilderTable: table, BattlePokedex: mons, BattleMovedex: moves,
@@ -55,7 +67,7 @@ describe('Sanctum search', () => {
 	it('shows legal Pokémon under their ranked tier headings when browsing', () => {
 		const q = picker('pokemon', 'gen9sanctifiedou'); q.find('');
 		assert.deepEqual(Array.from(q.results, r => r[1]),
-			['', 'OU', 'charizardmegax', 'greninja', 'UU', 'mew', 'PU', 'smeargle', 'LC', 'magikarp']);
+			['', 'OU', 'charizardmegax', 'greninja', 'UUBL', 'garchomp', 'garchompmega', 'UU', 'mew', 'PU', 'smeargle', 'LC', 'magikarp']);
 	});
 	it('shows only the holder’s items above the nonempty ranked item sections', () => {
 		const q = picker('item', 'gen9sanctifiedbh', 'charizard'); q.find('');
@@ -72,6 +84,43 @@ describe('Sanctum search', () => {
 		assert.equal(item.illegalLabel('charizarditex'), 'Mega form banned');
 		const ability = picker('ability', 'gen9sanctifiedbh', 'mew'); ability.find('');
 		assert(listed(ability, 'ability', 'stormdrain')); assert(!listed(ability, 'ability', 'commander'));
+	});
+	it('shows banned ability filters and their natural users without making the ability legal', () => {
+		for (const format of ['gen9sanctifiedou', 'gen9sanctifiedbh']) {
+			const q = picker('pokemon', format);
+			q.find('Sand Veil');
+			assert(listed(q, 'ability', 'sandveil'));
+			assert.equal(q.illegalLabel('sandveil', 'ability'), 'Banned');
+			assert(listed(q, 'pokemon', 'garchomp')); assert(!listed(q, 'pokemon', 'mew'));
+			q.addFilter(['ability', 'Sand Veil']); q.find('');
+			assert(listed(q, 'pokemon', 'garchompmega')); assert(!listed(q, 'pokemon', 'mew'));
+			const editor = picker('ability', format, 'garchompmega'); editor.find('sandveil');
+			assert.equal(editor.illegalLabel('sandveil'), 'Banned');
+		}
+	});
+	it('matches Mega and starting abilities in previews and filters, but only offers starting abilities on the set', () => {
+		const q = picker('pokemon', 'gen9sanctifiedou'); q.find('Tough Claws');
+		assert(listed(q, 'pokemon', 'garchompmega'));
+		q.addFilter(['ability', 'Tough Claws']); q.find('garchomp');
+		assert(listed(q, 'pokemon', 'garchompmega')); assert(!listed(q, 'pokemon', 'garchomp'));
+		q.addFilter(['ability', 'Rough Skin']); q.find('');
+		assert(listed(q, 'pokemon', 'garchompmega'));
+		const editor = picker('ability', 'gen9sanctifiedou', 'garchompmega'); editor.find('');
+		assert.deepEqual(Array.from(editor.results.filter(r => r[0] === 'ability'), r => r[1]), ['roughskin']);
+	});
+	it('previews an exact ability ahead of a partial move match', () => {
+		const q = picker('pokemon', 'gen9sanctifiedou'); q.find('Blaze');
+		assert.equal(q.results[1][1], 'blaze');
+		assert(listed(q, 'move', 'blazekick'));
+		assert(listed(q, 'pokemon', 'charizardmegax'));
+	});
+	it('includes banned and transformation-only filters in the Abilities column without leaking other mods', () => {
+		const q = picker('pokemon', 'gen9thecontainmentzone');
+		q.toggleSort('ability'); q.find('');
+		assert(listed(q, 'ability', 'sandveil')); assert(listed(q, 'ability', 'specialorder'));
+		assert(!listed(q, 'ability', 'foreignability'));
+		q.find('Special Order'); assert(listed(q, 'ability', 'specialorder'));
+		q.find('foreignability'); assert(!listed(q, 'ability', 'foreignability'));
 	});
 	it('intersects format and species legality, but not in Hackmons', () => {
 		const q = picker('move', 'gen9sanctifiedou', 'mew'); q.find('');

@@ -140,8 +140,9 @@
 			var label;
 			if ((label = this.engine.filterLabel(row[0]))) {
 				errorMessage = '<span class="col filtercol"><em>' + label + '</em></span>';
-			} else if ((label = this.engine.illegalLabel(row[1]))) {
-				errorMessage = '<span class="col illegalcol"><em>' + label + '</em></span>';
+			}
+			if ((label = this.engine.illegalLabel(row[1], row[0]))) {
+				errorMessage += '<span class="col illegalcol"><em>' + label + '</em></span>';
 			}
 
 			var mStart = 0;

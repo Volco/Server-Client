@@ -262,6 +262,9 @@
 	color: #22AA22;
 	border-radius: 4px;
 }
+.utilichart .filtercol + .illegalcol {
+	margin-left: 4px;
+}
 .utilichart .typecol img {
 	opacity: 0.6;
 	margin-right: 1px;
