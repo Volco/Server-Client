@@ -170,6 +170,7 @@ interface SpriteData {
 interface TeambuilderSpriteData {
 	x: number;
 	y: number;
+	height?: number;
 	spriteDir: string;
 	spriteid: string;
 	shiny?: boolean;
@@ -904,6 +905,35 @@ const Dex = new class implements ModdedDex {
 				spriteDir: 'sprites/custom', spriteid, x: 15, y: 15, isCustom: true,
 			};
 		}
+		if (Dex.prefs('nopastgens')) gen = 6;
+		if (Dex.prefs('bwgfx') && gen > 5) gen = 5;
+
+		// These forms lack dex portraits. Fit their alternate art between the nickname and species fields.
+		if (spriteid === 'torterradawn') spriteid = 'torterra-dawn';
+		const portrait = {spriteid, x: 22, y: 16, height: 70};
+		if ([
+			'empoleon-dawn', 'infernape-dawn', 'torterra-dawn', 'galvantula-mega',
+			'heatmor-mega', 'nihilego-mega', 'meltan-unova', 'melmetal-unova',
+		].includes(spriteid)) {
+			return {...portrait, spriteDir: 'sprites/custom', isCustom: true};
+		}
+		if ([
+			'raichu-megax', 'raichu-megay', 'staraptor-mega', 'scolipede-mega', 'eelektross-mega', 'scrafty-mega',
+			'pyroar-mega', 'malamar-mega', 'barbaracle-mega', 'dragalge-mega', 'falinks-mega',
+		].includes(spriteid)) {
+			return {...portrait, spriteDir: 'sprites/ani'};
+		}
+		if (['absol-megaz', 'garchomp-megaz', 'lucario-megaz', 'golisopod-mega', 'baxcalibur-mega'].includes(spriteid)) {
+			return {...portrait, spriteDir: 'sprites/gen5', shiny: pokemon.shiny};
+		}
+		if ([
+			'gougingfire', 'ragingbolt', 'ironboulder', 'ironcrown', 'pecharunt',
+			'terapagos', 'terapagos-terastal', 'terapagos-stellar', 'rockruff-dusk',
+		].includes(spriteid)) {
+			const bw = gen && gen <= 5 && spriteid !== 'rockruff-dusk';
+			return {...portrait, spriteDir: bw ? 'sprites/gen5' : 'sprites/home-centered', shiny: pokemon.shiny};
+		}
+
 		const spriteData: TeambuilderSpriteData = {
 			spriteid,
 			spriteDir: 'sprites/dex',
@@ -911,8 +941,6 @@ const Dex = new class implements ModdedDex {
 			y: -3,
 		};
 		if (pokemon.shiny) spriteData.shiny = true;
-		if (Dex.prefs('nopastgens')) gen = 6;
-		if (Dex.prefs('bwgfx') && gen > 5) gen = 5;
 		let xydexExists = (!species.isNonstandard || species.isNonstandard === 'Past' || species.isNonstandard === 'CAP') || [
 			"pikachustarter", "eeveestarter", "meltan", "melmetal", "pokestarufo", "pokestarufo2", "pokestarbrycenman", "pokestarmt", "pokestarmt2", "pokestargiant", "pokestarhumanoid", "pokestarmonster", "pokestarf00", "pokestarf002", "pokestarspirit",
 		].includes(species.id);
@@ -946,9 +974,12 @@ const Dex = new class implements ModdedDex {
 	getTeambuilderSprite(pokemon: any, gen: number = 0, format?: string) {
 		if (!pokemon) return '';
 		const data = this.getTeambuilderSpriteData(pokemon, gen, format);
-		let shiny = (data.shiny ? '-shiny' : '');
-		let spriteDir = data.spriteDir;
-		return 'background-image:url(' + (data.isCustom ? Config.hostURL : Dex.resourcePrefix) + spriteDir + shiny + '/' + data.spriteid + '.png);background-position:' + data.x + 'px ' + data.y + 'px;background-repeat:no-repeat';
+		const host = data.isCustom ? Config.hostURL : Dex.resourcePrefix;
+		const shiny = data.shiny ? '-shiny' : '';
+		const ext = data.spriteDir === 'sprites/ani' ? 'gif' : 'png';
+		const size = data.height ? `;background-size:auto ${data.height}px` : '';
+		return `background-image:url(${host}${data.spriteDir}${shiny}/${data.spriteid}.${ext});` +
+			`background-position:${data.x}px ${data.y}px;background-repeat:no-repeat${size}`;
 	}
 
 	getItemIcon(item: any) {

@@ -31,6 +31,11 @@ function client(config = {}) {
 			charizard: {name: 'Charizard', types: ['Fire', 'Flying']},
 			dratini: {name: 'Dratini', types: ['Dragon']},
 			tornadus: {name: 'Tornadus', types: ['Flying']},
+			garchompmega: {num: 445, name: 'Garchomp-Mega', baseSpecies: 'Garchomp', forme: 'Mega'},
+			garchompmegaz: {num: 445, name: 'Garchomp-Mega-Z', baseSpecies: 'Garchomp', forme: 'Mega-Z'},
+			raichumegax: {num: 26, name: 'Raichu-Mega-X', baseSpecies: 'Raichu', forme: 'Mega-X'},
+			torterradawn: {num: 389, name: 'Torterra-Dawn'},
+			terapagosstellar: {num: 1024, name: 'Terapagos-Stellar', baseSpecies: 'Terapagos', forme: 'Stellar'},
 			gumbog: {name: 'Gumbog', cosmeticFormes: ['Gumbog-Banana'], types: ['Elastic'], abilities: {0: 'Hydration'}},
 			jigglypuff: {name: 'Jigglypuff', types: ['Normal', 'Fairy']},
 			ogerponwellspring: {name: 'Ogerpon-Wellspring', types: ['Grass', 'Water'], requiredTeraType: 'Water'},
@@ -122,6 +127,21 @@ describe('Sanctum set editing', () => {
 		assert.ok(globalDex.getPokemonIcon('Skoriel-Black-Ice').includes('/icons/skoriel.png'));
 		assert.equal(globalDex.getPokemonIcon('Tectaur'), globalDex.getPokemonIcon('pokeball'));
 		assert.ok(globalDex.getTeambuilderSprite({species: 'Tectaur'}).includes('/custom/substitute.png'));
+	});
+	it('uses available set portraits and only requests shiny variants that exist', () => {
+		const {globalDex, room} = client({hostURL: 'https://dawn.test/'});
+		const portrait = (species, shiny, gen = 9) =>
+			globalDex.getTeambuilderSprite({species, shiny}, gen, room.curTeam.format).match(/url\(([^)]+)\)/)[1];
+		for (const shiny of [false, true]) {
+			const suffix = shiny ? '-shiny' : '';
+			const sprites = globalDex.resourcePrefix + 'sprites/';
+			assert.equal(portrait('Garchomp-Mega-Z', shiny), sprites + `gen5${suffix}/garchomp-megaz.png`);
+			assert.equal(portrait('Garchomp-Mega', shiny), sprites + `dex${suffix}/garchomp-mega.png`);
+			assert.equal(portrait('Terapagos-Stellar', shiny), sprites + `home-centered${suffix}/terapagos-stellar.png`);
+			assert.equal(portrait('Terapagos-Stellar', shiny, 5), sprites + `gen5${suffix}/terapagos-stellar.png`);
+			assert.equal(portrait('Raichu-Mega-X', shiny), sprites + 'ani/raichu-megax.gif');
+			assert.equal(portrait('Torterra-Dawn', shiny), 'https://dawn.test/sprites/custom/torterra-dawn.png');
+		}
 	});
 	it('exports the starting or forced Tera type only for Tera-enabled formats', () => {
 		for (const [species, expected] of [['Jigglypuff', 'Elastic'], ['Castform-Sunny', 'Normal'], ['Ogerpon-Wellspring', 'Water']]) {
