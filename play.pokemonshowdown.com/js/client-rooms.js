@@ -21,7 +21,10 @@
 			this.$el.html(buf);
 			app.on('response:rooms', this.update, this);
 			var settings = Dex.prefs('serversettings');
-			if (settings) app.send('/updatesettings ' + JSON.stringify(settings));
+			if (settings && !_.isEqual(settings, app.confirmedSettings)) {
+				app.confirmedSettings = null;
+				app.send('/updatesettings ' + JSON.stringify(settings));
+			}
 			app.send('/cmd rooms');
 			app.user.on('change:named', this.updateUser, this);
 			this.update();

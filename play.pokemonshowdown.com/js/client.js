@@ -918,6 +918,7 @@ function toId() {
 					return null;
 				}
 			};
+			this.confirmedSettings = null;
 			this.socket = constructSocket();
 
 			var socketopened = false;
@@ -1260,15 +1261,11 @@ function toId() {
 					}, function () {}, 'text');
 				}
 
+				// Keep the server's reply separate from local preferences, which can include unsent changes.
+				this.confirmedSettings = parts.length > 4 ? JSON.parse(parts[4]) : null;
 				var settings = _.clone(app.user.get('settings'));
-				if (parts.length > 4) {
-					// Update our existing settings based on what the server has sent us.
-					// This approach is more robust as it works regardless of whether the
-					// server sends us all the values or just the diffs.
-					var update = JSON.parse(parts[4]);
-					for (var key in update) {
-						settings[key] = update[key];
-					}
+				for (var key in this.confirmedSettings) {
+					settings[key] = this.confirmedSettings[key];
 				}
 
 				this.user.set({
