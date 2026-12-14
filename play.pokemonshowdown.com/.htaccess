@@ -90,6 +90,22 @@ RewriteRule ^replays?\/?$ https://replay.dawn-ps.com/ [R=302,L]
 RewriteCond %{HTTP_HOST} ^www\.play\.dawn-ps\.com$ [NC]
 RewriteRule ^(.*) https://play.dawn-ps.com/$1 [R=301,L]
 
+# Serve the build's Brotli copy only for an explicit br token with nonzero quality.
+RewriteCond %{HTTP:Accept-Encoding} "(^|,)\s*br\s*(;\s*q=(1(\.0{0,3})?|0\.0{0,2}[1-9][0-9]{0,2})\s*)?(,|$)" [NC]
+RewriteCond %{REQUEST_FILENAME} -f
+RewriteCond %{REQUEST_FILENAME}.br -s
+RewriteRule ^data/teambuilder-tables\.js$ data/teambuilder-tables.js.br [L]
+
+<Files "teambuilder-tables.js.br">
+  RemoveLanguage .br
+  ForceType application/javascript
+  SetEnv no-gzip 1
+  Header set Content-Encoding br
+  Header merge Vary Accept-Encoding
+  Header set Cache-Control "public, max-age=3600"
+  Header set Access-Control-Allow-Origin "*"
+</Files>
+
 RewriteRule ^style/fonts?/.*?\.(eot|svg|ttf|woff|woff2)$ - [E=SAFE_RESOURCE:1]
 RewriteRule ^data\/.*\.js(?:on)?$ - [E=SAFE_RESOURCE:1]
 Header set Access-Control-Allow-Origin * env=SAFE_RESOURCE

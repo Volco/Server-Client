@@ -18,6 +18,8 @@ const thisDir = __dirname;
 const rootDir = path.resolve(thisDir, '..');
 process.chdir(rootDir);
 
+require('./teambuilder-table')('play.pokemonshowdown.com/data/teambuilder-tables.js');
+
 const AUTOCONFIG_START = '/*** Begin automatically generated configuration ***/';
 const AUTOCONFIG_END = '/*** End automatically generated configuration ***/';
 
