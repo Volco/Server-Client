@@ -54,6 +54,23 @@ https://psim.us/dev
 		}
 	})();
 </script>
+<script nomodule src="js/lib/ps-polyfill.js"></script>
+<script src="js/lib/sockjs-1.4.0-nwjsfix.min.js"></script>
+<script>
+	// Start only the default Dawn connection. App.connect sends nothing until preferences are ready.
+	(function () {
+		if (self !== top || location.origin !== 'https://play.dawn-ps.com' || location.search) return;
+		var socket;
+		try {
+			socket = new SockJS('https://server.dawn-ps.com:443/showdown', [], {timeout: 5 * 60 * 1000});
+		} catch (err) {
+			return; // Let the normal connection path handle errors.
+		}
+		var messages = [];
+		socket.onmessage = function (event) { messages.push(event); };
+		Config.earlyConnection = {socket: socket, messages: messages};
+	})();
+</script>
 <link rel="shortcut icon" href="//play.pokemonshowdown.com/favicon.ico" id="dynamic-favicon" />
 <link rel="icon" sizes="256x256" href="//play.pokemonshowdown.com/favicon-256.png" />
 <link rel="stylesheet" href="style/battle.css" />
@@ -96,7 +113,6 @@ https://psim.us/dev
 	var LM = document.getElementById('loading-message');
 	LM.innerHTML += ' DONE<br />Loading libraries...';
 </script>
-<script nomodule src="js/lib/ps-polyfill.js"></script>
 <script src="//play.pokemonshowdown.com/config/config.js?"></script>
 <script src="js/lib/jquery-2.2.4.min.js"></script>
 <script src="js/lib/jquery-cookie.js"></script>
@@ -121,14 +137,13 @@ https://psim.us/dev
 	<script src="data/pokedex-mini-bw.js" onerror="loadRemoteData(this.src)"></script>
 	<script src="data/typechart.js" onerror="loadRemoteData(this.src)"></script>
 	<script src="js/battle.js"></script>
-	<script src="js/lib/sockjs-1.4.0-nwjsfix.min.js"></script>
 	<script src="js/lib/color-thief.min.js"></script>
 
 	<script>
 		LM.innerHTML += ' DONE<br />Loading client...';
 	</script>
 
-	<script src="js/client.js"></script>
+	<script src="js/client.js?v=2"></script>
 	<script src="js/client-topbar.js"></script>
 	<script src="js/client-mainmenu.js"></script>
 	<script src="js/client-teambuilder.js"></script>

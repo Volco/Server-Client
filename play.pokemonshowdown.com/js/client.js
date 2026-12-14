@@ -8,6 +8,11 @@ function toId() {
 	Config.sockjsprefix = '/showdown';
 	Config.root = '/';
 
+	function isDawnServer() {
+		return location.origin === 'https://play.dawn-ps.com' && Config.server.id === 'dawn' &&
+			Config.server.host === 'server.dawn-ps.com' && Config.server.port === 443;
+	}
+
 	if (window.nodewebkit) {
 		window.gui = require('nw.gui');
 		window.nwWindow = gui.Window.get();
@@ -345,9 +350,7 @@ function toId() {
 			}
 		},
 		canSaveLogin: function () {
-			return location.origin === 'https://play.dawn-ps.com' && Config.server.id === 'dawn' &&
-				Config.server.host === 'server.dawn-ps.com' && Config.server.port === 443 &&
-				!!(window.crypto && window.crypto.subtle && window.Promise);
+			return isDawnServer() && !!(window.crypto && window.crypto.subtle && window.Promise);
 		},
 		authRequest: function (data, callback) {
 			data.sid = 'hi';
@@ -861,8 +864,6 @@ function toId() {
 		 * Don't call this function directly.
 		 */
 		connect: function () {
-			if (this.down) return;
-
 			if (Config.bannedHosts) {
 				for (var i = 0; i < Config.bannedHosts.length; i++) {
 					var host = Config.bannedHosts[i];
@@ -873,6 +874,14 @@ function toId() {
 				}
 			}
 
+			var early = Config.earlyConnection;
+			delete Config.earlyConnection;
+			if (early && (this.down || Config.server.banned || !isDawnServer() || Config.sockjsprefix !== '/showdown' ||
+				early.socket.readyState > SockJS.OPEN)) {
+				early.socket.close();
+				early = null;
+			}
+			if (this.down) return;
 			if (Config.server.banned) {
 				this.addPopupMessage("This server has either been deleted for breaking US law or PS global rules, or it is hosted on a platform that's often used to host rulebreaking servers.");
 				return;
@@ -919,7 +928,8 @@ function toId() {
 				}
 			};
 			this.confirmedSettings = null;
-			this.socket = constructSocket();
+			this.socket = early ? early.socket : constructSocket();
+			if (!this.socket) return;
 
 			var socketopened = false;
 			var altport = (Config.server.port === Config.server.altport);
@@ -986,6 +996,14 @@ function toId() {
 				}
 				self.trigger('init:socketclosed');
 			};
+
+			// SockJS may already have delivered the login challenge while the client loaded.
+			if (early && this.socket.readyState === SockJS.OPEN) {
+				this.socket.onopen();
+				for (var j = 0; j < early.messages.length; j++) {
+					this.socket.onmessage(early.messages[j]);
+				}
+			}
 		},
 		dispatchFragment: function (fragment) {
 			if (!Config.testclient && location.search && window.history) {
