@@ -3717,8 +3717,10 @@
 			for (var i = 0; i < formCount; i++) {
 				var formid = forms[i].substring(baseid.length);
 				var form = (formid ? formid[0].toUpperCase() + formid.slice(1) : '');
+				var url = Dex.getCustomSprite(forms[i], 'custom', this.curSet.gender === 'F', this.curSet.shiny) ||
+					spriteDir + '/' + baseid + (form ? '-' + formid : '') + '.png';
 				buf += '<button name="setForm" value="' + form + '" style="';
-				buf += 'background-image: url(' + spriteDir + '/' + baseid + (form ? '-' + formid : '') + '.png); ' + spriteDim + '" class="option';
+				buf += 'background-image: url(' + url + '); ' + spriteDim + '" class="option';
 				buf += (formid === toID(species.forme) ? ' cur' : '') + '"></button>';
 			}
 			buf += '<div style="clear:both"></div>';

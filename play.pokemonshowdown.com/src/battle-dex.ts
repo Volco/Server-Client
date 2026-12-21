@@ -186,6 +186,25 @@ const untamedMegaSprites = new Map([
 	['beakraftfmega', 'beakraft-f'],
 ]);
 
+function artworkID(name: unknown) {
+	// An imported name can contain either é or e followed by a combining accent.
+	return toID(typeof name === 'string' ? name.normalize('NFD') : name);
+}
+
+// An identifiable marker, not another species' portrait, for entries with no art at all.
+function speciesBadge(id: string) {
+	let color = 0;
+	for (const char of id) color = (color * 31 + char.charCodeAt(0)) >>> 0;
+	const label = id.slice(0, 2).toUpperCase();
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96">
+		<path fill="#202539" stroke="#fff" stroke-width="3" d="M48 5 86 24v47L48 91 10 71V24Z"/>
+		<path fill="hsl(${color % 36000 / 100},60%,30%)" d="M48 11 80 27v40L48 84 16 67V27Z"/>
+		<path fill="#fff" d="m48 15 3 5 5 3-5 3-3 5-3-5-5-3 5-3Z"/>
+		<text x="48" y="62" fill="#fff" font-family="sans-serif" font-weight="bold" font-size="33" text-anchor="middle">${label}</text>
+	</svg>`;
+	return 'data:image/svg+xml,' + encodeURIComponent(svg).replace(/\(/g, '%28').replace(/\)/g, '%29');
+}
+
 const Dex = new class implements ModdedDex {
 	readonly gen = 9;
 	readonly modid = 'gen9' as ID;
@@ -579,6 +598,22 @@ const Dex = new class implements ModdedDex {
 		el.src = path + 'data/pokedex-mini-bw.js' + qs;
 		document.getElementsByTagName('body')[0].appendChild(el);
 	}
+	getCustomSprite(id: string, folder: string, female = false, shiny = false): string | undefined {
+		const art = window.Config?.customArt;
+		if (!art || !Object.prototype.hasOwnProperty.call(art, id)) return;
+		const files = (female && art[id + '-f']) || art[id];
+		if (files === null) return speciesBadge(id);
+		if (files.gen5) {
+			const back = folder.endsWith('-back') ? '-back' : '';
+			return `${Dex.resourcePrefix}sprites/gen5${back}${shiny ? '-shiny' : ''}/${files.gen5}.png`;
+		}
+		if (typeof files === 'string') return `${Config.hostURL}sprites/${folder}/${files}`;
+		// Prefer a different animation setting over a different facing, then reuse the front.
+		const back = folder.endsWith('-back') ? ['custom-back', 'customani-back'] : [];
+		for (const dir of [folder, ...back, 'custom', 'customani', 'icons', 'custom-back', 'customani-back']) {
+			if (files[dir]) return `${Config.hostURL}sprites/${dir}/${files[dir]}`;
+		}
+	}
 	getSpriteData(pokemon: Pokemon | Species | string, isFront: boolean, options: {
 		gen?: number,
 		shiny?: boolean,
@@ -705,9 +740,12 @@ const Dex = new class implements ModdedDex {
 			spriteData.cryurl += '.mp3';
 		}
 
+		const allowAnim = !Dex.prefs('noanim') && !Dex.prefs('nogif');
+		const folder = (allowAnim ? 'customani' : 'custom') + dir;
+		const custom = this.getCustomSprite(artworkID(pokemon), folder, options.gender === 'F', options.shiny);
 		if (options.shiny && mechanicsGen > 1) dir += '-shiny';
 		// April Fool's 2014
-		if (window.Config?.server?.afd || Dex.prefs('afd') || options.afd) {
+		if (!custom && (window.Config?.server?.afd || Dex.prefs('afd') || options.afd)) {
 			dir = 'afd' + dir;
 			spriteData.url += dir + '/' + name + '.png';
 			// Duplicate code but needed to make AFD tinymax work
@@ -731,9 +769,10 @@ const Dex = new class implements ModdedDex {
 		}
 
 		if (animationData[facing + 'f'] && options.gender === 'F') facing += 'f';
-		let allowAnim = !Dex.prefs('noanim') && !Dex.prefs('nogif');
 		if (allowAnim && spriteData.gen >= 6) spriteData.pixelated = false;
-		if (allowAnim && animationData[facing] && spriteData.gen >= 5) {
+		if (custom) {
+			spriteData.url = custom;
+		} else if (allowAnim && animationData[facing] && spriteData.gen >= 5) {
 			if (facing.slice(-1) === 'f') name += '-f';
 			dir = baseDir + 'ani' + dir;
 
@@ -753,33 +792,13 @@ const Dex = new class implements ModdedDex {
 			const untamedSprite = untamedMegaSprites.get(speciesid);
 			if (untamedSprite || species.num < 0 || species.id.includes('aevian') ||
 				species.id.endsWith('megag') || species.id.endsWith('megar')) {
-				if (options.mod === 'digimon') {
-					animationData = BattleDigimonSprites[species.id];
-				}
-				let animSuffix = allowAnim ? 'ani' : '';
-				let animExtension = allowAnim ? '.gif' : '.png';
-				animExtension = '.png';
 				name = untamedSprite || name.replace(/([^-])(aevian)$/, '$1-$2');
 				if (species.id === 'unfezantaevianf') {
 					name = 'unfezant-aevian-female';
 				} else if (species.id === 'unfezantaevian') {
 					name = 'unfezant-aevian-male';
 				}
-				if (animationData[facing]) {
-					spriteData.w = animationData[facing].w;
-					spriteData.h = animationData[facing].h;
-				} else {
-					spriteData.w = 96;
-					spriteData.h = 96;
-				}
-				spriteData.url = Config.hostURL +
-					'sprites/' +
-					'custom' +
-					animSuffix +
-					(!isFront ? '-back' : '') +
-					'/' +
-					name +
-					animExtension;
+				spriteData.url = `${Config.hostURL}sprites/${folder}/${name}.png`;
 			} else {
 				spriteData.url += dir + '/' + name + '.png';
 			}
@@ -851,22 +870,26 @@ const Dex = new class implements ModdedDex {
 			return `background:transparent url(${Dex.resourcePrefix}sprites/pokemonicons-pokeball-sheet.png) no-repeat scroll -80px 4px`;
 		}
 
-		let id = toID(pokemon);
+		let id = artworkID(pokemon);
 		if (!pokemon || typeof pokemon === 'string') pokemon = null;
 		// @ts-ignore
-		if (pokemon?.speciesForme) id = toID(pokemon.speciesForme);
+		if (pokemon?.speciesForme) id = artworkID(pokemon.speciesForme);
 		// @ts-ignore
-		if (pokemon?.species) id = toID(pokemon.species);
+		if (pokemon?.species) id = artworkID(pokemon.species);
 		// @ts-ignore
 		if (pokemon?.volatiles?.formechange && !pokemon.volatiles.transform) {
 			// @ts-ignore
-			id = toID(pokemon.volatiles.formechange[1]);
+			id = artworkID(pokemon.volatiles.formechange[1]);
 		}
 		let num = this.getPokemonIconNum(id, pokemon?.gender === 'F', facingLeft);
 
 		let top = Math.floor(num / 12) * 30;
 		let left = (num % 12) * 40;
 		let fainted = ((pokemon as Pokemon | ServerPokemon)?.fainted ? `;opacity:.3;filter:grayscale(100%) brightness(.5)` : ``);
+		const custom = this.getCustomSprite(id, 'icons', pokemon?.gender === 'F');
+		if (custom && !(num && Config.customArt[id]?.gen5)) {
+			return `background:transparent url(${custom}) no-repeat center / contain${fainted}`;
+		}
 		const untamedSprite = untamedMegaSprites.get(id);
 		// Fields Mega-R formes have custom icons (megag is left out: Insurgence's Eevee-Mega-G would get the Fields icon)
 		if (untamedSprite || num === 0 || id.includes('aevian') || id.endsWith('megar')) {
@@ -883,10 +906,6 @@ const Dex = new class implements ModdedDex {
 				icon = 'unfezant-aevian-female';
 			} else if (id === 'unfezantaevian') {
 				icon = 'unfezant-aevian-male';
-			} else if (Config.customIcons?.[id] === null) {
-				return this.getPokemonIcon('pokeball') + fainted;
-			} else if (Config.customIcons?.[id]) {
-				icon = Config.customIcons[id];
 			} else if (this.getSanctumRules(format)) {
 				const species = Dex.mod('gen9sanctified' as ID).species.get(id);
 				if (species.forme && species.num <= 0) icon = species.spriteid;
@@ -902,7 +921,7 @@ const Dex = new class implements ModdedDex {
 		const untamedSprite = untamedMegaSprites.get(id);
 		if (untamedSprite) {
 			return {
-				spriteDir: 'sprites/custom', spriteid: Config.customSprites?.[id] || untamedSprite,
+				spriteDir: 'sprites/custom', spriteid: untamedSprite,
 				x: 22, y: 16, height: 70, isCustom: true,
 			};
 		}
@@ -917,8 +936,6 @@ const Dex = new class implements ModdedDex {
 				spriteid = 'unfezant-aevian-female';
 			} else if (species.id === 'unfezantaevian') {
 				spriteid = 'unfezant-aevian-male';
-			} else if (Config.customSprites?.[id] !== undefined) {
-				spriteid = Config.customSprites[id] || 'substitute';
 			}
 			return {
 				spriteDir: 'sprites/custom', spriteid, x: 15, y: 15, isCustom: true,
@@ -992,6 +1009,10 @@ const Dex = new class implements ModdedDex {
 
 	getTeambuilderSprite(pokemon: any, gen: number = 0, format?: string) {
 		if (!pokemon) return '';
+		const custom = this.getCustomSprite(artworkID(pokemon.species), 'custom', pokemon.gender === 'F', pokemon.shiny);
+		if (custom) {
+			return `background-image:url(${custom});background-position:22px 16px;background-repeat:no-repeat;background-size:auto 70px`;
+		}
 		const data = this.getTeambuilderSpriteData(pokemon, gen, format);
 		const host = data.isCustom ? Config.hostURL : Dex.resourcePrefix;
 		const shiny = data.shiny ? '-shiny' : '';

@@ -29,6 +29,9 @@ process.stdout.write("Loading gen 6 data... ");
 Dex.includeData();
 console.log("DONE");
 
+const artwork = require('./custom-sprites').catalog(DawnDex);
+fs.writeFileSync('play.pokemonshowdown.com/data/custom-art.json', JSON.stringify(artwork));
+
 function es3stringify(obj) {
 	const buf = JSON.stringify(obj);
 	return buf.replace(/\"([A-Za-z][A-Za-z0-9]*)\"\:/g, (fullMatch, key) => (

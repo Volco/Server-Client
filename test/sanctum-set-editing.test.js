@@ -11,7 +11,7 @@ const scripts = ['src/battle-dex-data.ts', 'src/battle-dex.ts', 'src/battle-dex-
 function client(config = {}) {
 	const standard = {abilities: ['hustle', 'zenmode', 'sheerforce', 'forecast', 'hydration'], items: ['dreamrelic'], tera: true};
 	const context = vm.createContext({
-		Room: {extend: view => view}, Popup: {extend: view => view},
+		Room: {extend: view => view}, Popup: {extend: view => view}, Pokemon: class {},
 		Config: {hostURL: '/', routes: {client: 'example.org'}, ...config}, location: {}, document: {}, navigator: {userAgent: ''},
 		localStorage: {getItem: () => null}, jQuery: Object.assign(() => ({css() {}, remove() {}}), {trim: s => s.trim()}),
 		BattleTeambuilderTable: {
@@ -118,15 +118,48 @@ describe('Sanctum set editing', () => {
 		assert.ok(globalDex.getTeambuilderSprite(room.curSet, 9, room.curTeam.format).includes('/sprites/custom/gumbog-banana.png'));
 		assert.ok(globalDex.getPokemonIcon(room.curSet, false, room.curTeam.format).includes('/sprites/icons/gumbog-banana.png'));
 	});
-	it('uses installed icons for form names, then the base icon or a Poké Ball when artwork is missing', () => {
-		const overrides = require('../build-tools/custom-sprites')({
-			grotomplay: {baseSpecies: 'Grotom'}, skorielblackice: {baseSpecies: 'Skoriel'}, tectaur: {},
-		}, ['grotom-play.png', 'skoriel.png', 'tectaur.txt']);
-		const {globalDex} = client({customIcons: overrides, customSprites: overrides});
+	it('uses the installed form, then its base or a distinct badge when there is no artwork', () => {
+		const customArt = require('../build-tools/custom-sprites')({
+			grotomplay: {base: 'grotom'}, skorielblackice: {base: 'skoriel'}, tectaur: {}, dracostomp: {},
+		}, {custom: ['skoriel.png'], icons: ['grotom-play.png', 'skoriel.png', 'tectaur.txt']});
+		const {globalDex} = client({customArt});
 		assert.ok(globalDex.getPokemonIcon('Grotom-Play').includes('/icons/grotom-play.png'));
 		assert.ok(globalDex.getPokemonIcon('Skoriel-Black-Ice').includes('/icons/skoriel.png'));
-		assert.equal(globalDex.getPokemonIcon('Tectaur'), globalDex.getPokemonIcon('pokeball'));
-		assert.ok(globalDex.getTeambuilderSprite({species: 'Tectaur'}).includes('/custom/substitute.png'));
+		const badge = globalDex.getSpriteData('Tectaur', false).url;
+		assert.ok(badge.startsWith('data:image/svg+xml,'));
+		assert.ok(globalDex.getPokemonIcon('Tectaur').includes(badge));
+		assert.ok(globalDex.getTeambuilderSprite({species: 'Tectaur'}).includes(badge));
+		assert.notEqual(globalDex.getSpriteData('Dracostomp', true).url, badge);
+	});
+	it('matches actual filenames on each surface even for positive numbers and absent Digimon metadata', () => {
+		const customArt = require('../build-tools/custom-sprites')({
+			torterradawn: {}, persianmazah: {}, cafecaracha: {}, cettoeko: {}, agumon: {},
+		}, {
+			custom: ['torterra-dawn.png', 'persian-mazah.PNG', 'cafécaracha.png', 'cettoekko.png', 'agumon.png'],
+			icons: ['torterra_dawn.png'], 'customani-back': ['Torterra Dawn.png'],
+		});
+		const {globalDex} = client({customArt});
+		assert.ok(globalDex.getPokemonIcon('Torterra-Dawn').includes('/icons/torterra_dawn.png'));
+		assert.equal(globalDex.getSpriteData('Torterra-Dawn', false).url, '/sprites/customani-back/Torterra%20Dawn.png');
+		assert.equal(globalDex.getSpriteData('Persian-Mazah', false).url, '/sprites/custom/persian-mazah.PNG');
+		assert.ok(globalDex.getTeambuilderSprite({species: 'Cafécaracha', shiny: true}).includes('/custom/caf%C3%A9caracha.png'));
+		assert.ok(globalDex.getPokemonIcon('Cettoeko').includes('/custom/cettoekko.png'));
+		assert.equal(globalDex.getSpriteData('Agumon', true, {mod: 'digimon'}).url, '/sprites/custom/agumon.png');
+		assert.ok(globalDex.getSpriteData('Garchomp-Mega', true).url.includes('/gen5/garchomp-mega.png'));
+	});
+	it('keeps distinct forms apart and resolves female art independently for each facing', () => {
+		const customArt = require('../build-tools/custom-sprites')({
+			eeveemegag: {}, roseliaaevian: {}, strelavisonswarm: {base: 'strelavison'},
+		}, {
+			custom: ['eevee-mega-g.png', 'roselia-aevian.png', 'roselia-aevian_f.png', 'strelavision-swarm.png', 'strelavison.png'],
+			'custom-back': ['eevee-megag.png', 'roselia-aevian-female.png'],
+		});
+		const {globalDex} = client({customArt});
+		const sprite = (name, front) => globalDex.getSpriteData(name, front, {gender: 'F'}).url;
+		assert.equal(sprite('Eevee-Mega-G', false), '/sprites/custom/eevee-mega-g.png');
+		assert.equal(sprite('Roselia-Aevian', true), '/sprites/custom/roselia-aevian_f.png');
+		assert.equal(sprite('Roselia-Aevian', false), '/sprites/custom-back/roselia-aevian-female.png');
+		assert.equal(sprite('Strelavison-Swarm', true), '/sprites/custom/strelavision-swarm.png');
 	});
 	it('uses available set portraits and only requests shiny variants that exist', () => {
 		const {globalDex, room} = client({hostURL: 'https://dawn.test/'});
