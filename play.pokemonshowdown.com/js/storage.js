@@ -1000,6 +1000,13 @@ Storage.fastUnpackTeam = function (buf) {
 	return team;
 };
 
+Storage.restoreUntamedForme = function (set, format) {
+	// Milotic-Mega is a different form in Worlds Collide.
+	if (!format || !format.startsWith('gen8untamed') || toID(set.species) !== 'miloticmega') return;
+	if (set.name === set.species) set.name = '';
+	set.species = 'Milotic-Mega-U';
+};
+
 Storage.unpackTeam = function (buf, format) {
 	if (!buf) return [];
 
@@ -1020,6 +1027,7 @@ Storage.unpackTeam = function (buf, format) {
 		// species
 		j = buf.indexOf('|', i);
 		set.species = dex.species.get(buf.substring(i, j) || (rules ? set.name : '')).name || set.name;
+		Storage.restoreUntamedForme(set, format);
 		i = j + 1;
 
 		// item
@@ -1280,6 +1288,7 @@ Storage.importTeam = function (buffer, teams, format) {
 				curSet.species = dex.species.get(line).name;
 				curSet.name = '';
 			}
+			Storage.restoreUntamedForme(curSet, format);
 		} else if (line.substr(0, 7) === 'Trait: ') {
 			line = line.substr(7);
 			curSet.ability = line;

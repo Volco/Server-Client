@@ -3527,7 +3527,9 @@
 			var rules = table && table.sanctumFormats && table.sanctumFormats[this.curTeam.format];
 			var isHackmons = rules ? rules.hackmons : this.curTeam.format.includes('hackmons') || this.curTeam.format.endsWith('bh');
 			set.moves = [];
-			if (!isHackmons && species.requiredItems.length === 1) {
+			// Untamed lists its preferred stone first, followed by older names accepted on imported sets.
+			var untamedMega = species.isMega && this.curTeam.dex.modid === 'gen8untamed';
+			if (!isHackmons && (species.requiredItems.length === 1 || (untamedMega && species.requiredItems.length))) {
 				set.item = species.requiredItems[0];
 			} else {
 				set.item = '';

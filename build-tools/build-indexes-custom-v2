@@ -405,7 +405,15 @@ console.log("DONE");
 process.stdout.write("Building `data/teambuilder-tables.js`... ");
 
 {
-	const BattleTeambuilderTable = {sanctumFormats, bannedAbilities: {}, bannedMegaStones: {}};
+	const BattleTeambuilderTable = {sanctumFormats, bannedAbilities: {}, bannedMoves: {}, bannedMegaStones: {}};
+	for (const format of DawnDex.formats.all()) {
+		if (format.mod !== 'gen8untamed') continue;
+		const {dex, ruleTable} = TeamValidator.get(format.id);
+		BattleTeambuilderTable.bannedAbilities[format.id] = dex.abilities.all()
+			.filter(ability => ruleTable.isBanned('ability:' + ability.id)).map(ability => ability.id);
+		BattleTeambuilderTable.bannedMoves[format.id] = dex.moves.all()
+			.filter(move => ruleTable.isBanned('move:' + move.id)).map(move => move.id);
+	}
 	BattleTeambuilderTable.sanctumLearnsets = require('./sanctum-learnsets')(TeamValidator.get('gen9sanctifiedag'));
 	const sanctified = DawnDex.mod('gen9sanctified');
 	const megaStones = sanctified.items.all().filter(item => item.megaStone);
@@ -1938,6 +1946,9 @@ process.stdout.write("Building `data/teambuilder-tables.js`... ");
 		const modData = modDex.data;
 		const parentDex = DawnDex.forGen(modDex.gen);
 		const isSanctum = mod === 'gen9sanctified';
+		const speciesKeys = [...overrideSpeciesKeys];
+		if (isSanctum) speciesKeys.push('eggGroups', 'battleOnly', 'requiredAbility', 'requiredMove', 'requiredTeraType');
+		if (mod === 'gen8untamed') speciesKeys.push('baseSpecies', 'forme', 'otherFormes', 'battleOnly', 'prevo', 'evos');
 
 		const overrideSpeciesData = {};
 		if (!BattleTeambuilderTable[mod]) BattleTeambuilderTable[mod] = {};
@@ -1952,7 +1963,7 @@ process.stdout.write("Building `data/teambuilder-tables.js`... ");
 				continue;
 			}
 			const parentEntry = parentDex.species.get(id);
-			for (const key of isSanctum ? [...overrideSpeciesKeys, 'eggGroups', 'battleOnly', 'requiredAbility', 'requiredMove', 'requiredTeraType'] : overrideSpeciesKeys) {
+			for (const key of speciesKeys) {
 				if (JSON.stringify(modEntry[key]) !== JSON.stringify(parentEntry[key])) {
 					if (!overrideSpeciesData[id]) overrideSpeciesData[id] = {};
 					overrideSpeciesData[id][key] = modEntry[key];
@@ -1984,6 +1995,14 @@ process.stdout.write("Building `data/teambuilder-tables.js`... ");
 					if (!overrideAbilityData[id]) overrideAbilityData[id] = {};
 					overrideAbilityData[id][key] = modEntry[key];
 				}
+			}
+		}
+		if (mod === 'gen8untamed') {
+			// The shared item catalog also contains stones with different targets in Worlds Collide.
+			const overrides = BattleTeambuilderTable[mod].overrideItemData = {};
+			for (const item of modDex.items.all()) {
+				if (!item.megaStone || item === parentDex.items.get(item.id)) continue;
+				overrides[item.id] = {itemUser: item.itemUser, megaStone: item.megaStone};
 			}
 		}
 		if (isSanctum) {
