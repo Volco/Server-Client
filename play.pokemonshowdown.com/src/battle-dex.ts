@@ -177,6 +177,15 @@ interface TeambuilderSpriteData {
 	isCustom?: boolean;
 }
 
+// Untamed uses the host's original filenames. Other mods also have Mega-U formes.
+const untamedMegaSprites = new Map([
+	['flygonmegau', 'flygon-mega-u'],
+	['miloticmegau', 'milotic-mega-u'],
+	['magcargomegau', 'magcargo-mega'],
+	['cacturnemegau', 'cacturne-mega'],
+	['beakraftfmega', 'beakraft-f'],
+]);
+
 const Dex = new class implements ModdedDex {
 	readonly gen = 9;
 	readonly modid = 'gen9' as ID;
@@ -741,14 +750,16 @@ const Dex = new class implements ModdedDex {
 			if (spriteData.gen >= 4 && miscData['frontf'] && options.gender === 'F') {
 				name += '-f';
 			}
-			if (species.num < 0 || (species.id.endsWith('megag') || species.id.endsWith('megar')) || species.id.includes('aevian')) {
+			const untamedSprite = untamedMegaSprites.get(speciesid);
+			if (untamedSprite || species.num < 0 || species.id.includes('aevian') ||
+				species.id.endsWith('megag') || species.id.endsWith('megar')) {
 				if (options.mod === 'digimon') {
 					animationData = BattleDigimonSprites[species.id];
 				}
 				let animSuffix = allowAnim ? 'ani' : '';
 				let animExtension = allowAnim ? '.gif' : '.png';
 				animExtension = '.png';
-				name = name.replace(/([^-])(aevian)$/, '$1-$2');
+				name = untamedSprite || name.replace(/([^-])(aevian)$/, '$1-$2');
 				if (species.id === 'unfezantaevianf') {
 					name = 'unfezant-aevian-female';
 				} else if (species.id === 'unfezantaevian') {
@@ -856,37 +867,45 @@ const Dex = new class implements ModdedDex {
 		let top = Math.floor(num / 12) * 30;
 		let left = (num % 12) * 40;
 		let fainted = ((pokemon as Pokemon | ServerPokemon)?.fainted ? `;opacity:.3;filter:grayscale(100%) brightness(.5)` : ``);
+		const untamedSprite = untamedMegaSprites.get(id);
 		// Fields Mega-R formes have custom icons (megag is left out: Insurgence's Eevee-Mega-G would get the Fields icon)
-		if (num === 0 || id.includes('aevian') || id.endsWith('megar')) {
-			let clean_id = id.replace(/([^-])(aevian)$/, '$1-$2');
+		if (untamedSprite || num === 0 || id.includes('aevian') || id.endsWith('megar')) {
+			let icon = untamedSprite || id.replace(/([^-])(aevian)$/, '$1-$2');
 			// Insert a hyphen before 'megag' / 'megar' (Fields Mega-G forms were renamed to Mega-R)
-			clean_id = clean_id.replace(/(megag|megar)(female)?$/, '-$1$2');
-			
+			icon = icon.replace(/(megag|megar)(female)?$/, '-$1$2');
+
 			// Insert a hyphen between 'megag'/'megar' and 'female' if they are consecutive
-			clean_id = clean_id.replace(/(megag|megar)-(female)$/, '$1-$2');
+			icon = icon.replace(/(megag|megar)-(female)$/, '$1-$2');
 
 			// Insert a hyphen before 'aevianeast', 'aevianwest', 'aevianfiery', 'aevianicy', or 'aevianrocky'
-			clean_id = clean_id.replace(/(aevian(east|west|fiery|icy|rocky))$/, '-$1');
+			icon = icon.replace(/(aevian(east|west|fiery|icy|rocky))$/, '-$1');
 			if (id === 'unfezantaevianf') {
-				clean_id = 'unfezant-aevian-female';
+				icon = 'unfezant-aevian-female';
 			} else if (id === 'unfezantaevian') {
-				clean_id = 'unfezant-aevian-male';
+				icon = 'unfezant-aevian-male';
 			} else if (Config.customIcons?.[id] === null) {
 				return this.getPokemonIcon('pokeball') + fainted;
 			} else if (Config.customIcons?.[id]) {
-				clean_id = Config.customIcons[id];
+				icon = Config.customIcons[id];
 			} else if (this.getSanctumRules(format)) {
 				const species = Dex.mod('gen9sanctified' as ID).species.get(id);
-				if (species.forme && species.num <= 0) clean_id = species.spriteid;
+				if (species.forme && species.num <= 0) icon = species.spriteid;
 			}
 
-			return `background:transparent url(${Config.hostURL}sprites/icons/${clean_id}.png) no-repeat center / contain${fainted}`;
+			return `background:transparent url(${Config.hostURL}sprites/icons/${icon}.png) no-repeat center / contain${fainted}`;
 		}
 		return `background:transparent url(${Dex.resourcePrefix}sprites/pokemonicons-sheet.png?v21) no-repeat scroll -${left}px -${top}px${fainted}`;
 	}
 
 	getTeambuilderSpriteData(pokemon: any, gen: number = 0, format?: string): TeambuilderSpriteData {
-		let id = toID(pokemon.species);
+		const id = toID(pokemon.species);
+		const untamedSprite = untamedMegaSprites.get(id);
+		if (untamedSprite) {
+			return {
+				spriteDir: 'sprites/custom', spriteid: Config.customSprites?.[id] || untamedSprite,
+				x: 22, y: 16, height: 70, isCustom: true,
+			};
+		}
 		let spriteid = pokemon.spriteid;
 		const dex = this.getSanctumRules(format) ? Dex.mod('gen9sanctified' as ID) : Dex;
 		const species = dex.species.get(pokemon.species);
@@ -986,6 +1005,8 @@ const Dex = new class implements ModdedDex {
 		let num = 0;
 		if (typeof item === 'string' && exports.BattleItems) item = exports.BattleItems[toID(item)];
 		if (item?.spritenum) num = item.spritenum;
+		// The standard sheet has 48 rows. Use Dawn's generic Mega Stone for custom slots beyond it.
+		if (item?.megaStone && num >= 16 * 48) num = 577;
 
 		let top = Math.floor(num / 16) * 24;
 		let left = (num % 16) * 24;
